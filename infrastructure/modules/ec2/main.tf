@@ -52,22 +52,12 @@ resource "aws_security_group" "ec2" {
   name   = "${var.project}-${var.env}-ec2-sg"
   vpc_id = aws_vpc.main.id
 
-  # stonks backend — accessible only from CloudFront
   ingress {
-    description     = "CloudFront to stonks backend"
+    description     = "CloudFront to backends"
     from_port       = 8000
-    to_port         = 8000
-    protocol        = "tcp"
-    prefix_list_ids = ["pl-3b927c52"] # com.amazonaws.global.cloudfront.origin-facing
-  }
-
-  # diet backend — accessible only from CloudFront
-  ingress {
-    description     = "CloudFront to diet backend"
-    from_port       = 8001
     to_port         = 8001
     protocol        = "tcp"
-    prefix_list_ids = ["pl-3b927c52"]
+    prefix_list_ids = ["pl-3b927c52"] # com.amazonaws.global.cloudfront.origin-facing
   }
 
   # SSH from operator IP only
