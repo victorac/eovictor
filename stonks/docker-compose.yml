@@ -52,13 +52,5 @@ services:
         - action: rebuild
           path: ./backend/pyproject.toml
 
-  frontend:
-    build: ./frontend
-    ports:
-      - "80:80"
-    depends_on:
-      - backend
-    restart: unless-stopped
-
 volumes:
   postgres_data:

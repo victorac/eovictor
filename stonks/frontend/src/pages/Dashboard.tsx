@@ -1184,7 +1184,7 @@ export default function Dashboard() {
       </div>
 
       {/* tabs */}
-      <div className="flex gap-1 border-b border-slate-800 overflow-hidden">
+      <div className="flex gap-1 border-b border-slate-800 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <button
             key={t.key}
