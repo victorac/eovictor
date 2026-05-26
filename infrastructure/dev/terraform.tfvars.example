@@ -1,0 +1,9 @@
+# Copy to terraform.tfvars and fill in your values (terraform.tfvars is gitignored)
+
+deploy_public_key = "ssh-ed25519 AAAA..."    # public key matching your EC2_SSH_PRIVATE_KEY secret
+repo_url          = "https://github.com/vcampos/eovictor"
+github_repo       = "vcampos/eovictor"
+
+# Optional overrides (defaults are fine for dev)
+# instance_type    = "t4g.small"
+# allowed_ssh_cidr = "your.ip.address/32"
