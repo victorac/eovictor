@@ -8,7 +8,7 @@ apt-get install -y ca-certificates curl gnupg git unzip unattended-upgrades
 # AWS CLI v2 (ARM64 for t4g)
 curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip" -o /tmp/awscliv2.zip
 unzip -q /tmp/awscliv2.zip -d /tmp
-/tmp/aws/install
+/tmp/aws/install --update
 rm -rf /tmp/awscliv2.zip /tmp/aws
 
 # Docker + Compose plugin
