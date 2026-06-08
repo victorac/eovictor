@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
 
+    # Error tracking
+    sentry_dsn: str = ""
+
     model_config = SettingsConfigDict(env_file=".env")
 
 

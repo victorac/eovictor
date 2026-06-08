@@ -32,6 +32,7 @@ services:
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
       S3_FILES_BUCKET: ${S3_FILES_BUCKET:-}
       AWS_REGION: ${AWS_REGION:-us-east-1}
+      SENTRY_DSN: ${SENTRY_DSN:-}
     depends_on:
       postgres:
         condition: service_healthy

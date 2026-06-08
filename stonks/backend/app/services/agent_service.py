@@ -466,6 +466,14 @@ def rebalance_agent_portfolio(db: Session, agent: Agent) -> AgentRunLog:
 
     except Exception as e:
         log.exception("Agent %s rebalance failed", agent.name)
+        try:
+            import sentry_sdk
+            with sentry_sdk.new_scope() as scope:
+                scope.set_tag("agent_id", agent.id)
+                scope.set_tag("agent_name", agent.name)
+                sentry_sdk.capture_exception(e)
+        except Exception:
+            pass
         if agent.status == AgentStatus.RUNNING:
             agent.status = AgentStatus.ACTIVE
         run_log = AgentRunLog(

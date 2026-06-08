@@ -23,4 +23,5 @@ dependencies = [
     "alembic>=1.13",
     "psycopg2-binary>=2.9",
     "boto3>=1.34",
+    "sentry-sdk[fastapi]>=2.0",
 ]
