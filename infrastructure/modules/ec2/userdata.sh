@@ -40,6 +40,7 @@ aws ssm get-parameter --name "/${project}/${env}/anthropic_api_key" --with-decry
 aws ssm get-parameter --name "/${project}/${env}/postgres_password" --with-decryption --query Parameter.Value --output text --region ${region} > /tmp/pg_password
 aws ssm get-parameter --name "/${project}/${env}/admin_email"      --with-decryption --query Parameter.Value --output text --region ${region} > /tmp/admin_email    2>/dev/null || echo "" > /tmp/admin_email
 aws ssm get-parameter --name "/${project}/${env}/admin_password"   --with-decryption --query Parameter.Value --output text --region ${region} > /tmp/admin_password 2>/dev/null || echo "" > /tmp/admin_password
+aws ssm get-parameter --name "/${project}/${env}/sentry_dsn"       --with-decryption --query Parameter.Value --output text --region ${region} > /tmp/sentry_dsn       2>/dev/null || echo "" > /tmp/sentry_dsn
 
 # Configure git credentials
 sudo -u ubuntu git config --global credential.helper store
@@ -68,9 +69,10 @@ S3_FILES_BUCKET=${project}-${env}-files
 COOKIE_SECURE=true
 COOKIE_SAMESITE=strict
 ENVIRONMENT=production
+SENTRY_DSN=$(cat /tmp/sentry_dsn)
 EOF
 
-rm /tmp/secret_key /tmp/anthropic_key /tmp/pg_password /tmp/admin_email /tmp/admin_password /tmp/github_pat
+rm /tmp/secret_key /tmp/anthropic_key /tmp/pg_password /tmp/admin_email /tmp/admin_password /tmp/github_pat /tmp/sentry_dsn
 
 # Start stonks (postgres shared across all apps that need it)
 cd /opt/eovictor/stonks
