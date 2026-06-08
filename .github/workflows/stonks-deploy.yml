@@ -35,6 +35,7 @@ jobs:
           rm -f /tmp/deploy_key
 
   deploy-frontend:
+    needs: [deploy-backend]
     name: Build and deploy frontend to S3
     runs-on: ubuntu-latest
     permissions:
