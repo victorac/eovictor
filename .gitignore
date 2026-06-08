@@ -27,3 +27,4 @@ dist/
 # Data
 data/
 *.db
+state.json
