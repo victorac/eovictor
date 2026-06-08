@@ -115,6 +115,10 @@ def new(name: str, backend: bool):
         bucket = outputs[f"{name}_frontend_bucket"]["value"]
         cf_id = outputs[f"{name}_cloudfront_distribution_id"]["value"]
     except Exception as e:
+        run(
+            ["terraform", "destroy", "-target", f"module.{name}", "-auto-approve"],
+            cwd=INFRASTRUCTURE_DIR,
+        )
         delete_files(name)
         raise e
 
