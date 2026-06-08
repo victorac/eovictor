@@ -4,6 +4,7 @@ from sqlalchemy import Numeric, DateTime, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lib import utcnow
 
 
 class Position(Base):
@@ -15,7 +16,7 @@ class Position(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=0)
     average_cost: Mapped[float] = mapped_column(Numeric(15, 6), default=0)
     total_cost: Mapped[float] = mapped_column(Numeric(15, 2), default=0)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     asset: Mapped["Asset"] = relationship(back_populates="position")
 

@@ -5,6 +5,7 @@ from sqlalchemy import Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.lib import utcnow
 
 
 class AgentStatus(str, enum.Enum):
@@ -25,7 +26,7 @@ class Agent(Base):
     initial_capital: Mapped[float] = mapped_column(Float, default=100_000.0)
     cash_balance: Mapped[float] = mapped_column(Float, default=100_000.0)
     status: Mapped[AgentStatus] = mapped_column(default=AgentStatus.ACTIVE)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_run_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     memory: Mapped[str | None] = mapped_column(Text, nullable=True)
