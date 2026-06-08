@@ -440,7 +440,7 @@ def rebalance_agent_portfolio(db: Session, agent: Agent) -> AgentRunLog:
             .all()
         )
         realized_pnl = sum(
-            (unit_price - positions[ticker].average_cost) * quantity
+            (float(unit_price) - positions[ticker].average_cost) * float(quantity)
             for unit_price, quantity, ticker in sell_rows
             if unit_price is not None and ticker in positions
         )
