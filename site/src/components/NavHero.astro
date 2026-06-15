@@ -1,0 +1,93 @@
+---
+import ShiftingPhrases from "./ShiftingPhrases.astro";
+---
+
+<div class="lock">
+  <div class="lock__inner"><ShiftingPhrases centered={true}/></div>
+  <button class="lock__arrow" aria-label="Continue">↓</button>
+</div>
+
+<style>
+  .lock {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh; /* hero: full screen */
+    z-index: 100;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center; /* flex does ALL the positioning */
+  }
+  .lock__inner {
+    width: 100%; /* track sits at 50% → centered horizontally */
+    display: flex;
+    justify-content: center; /* centers the 22ch stage horizontally */
+    align-items: center;
+    will-change: transform;
+  }
+  .lock__arrow {
+    position: absolute;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: none;
+    border: none;
+    color: var(--ink);
+    font-size: 2rem;
+    cursor: pointer;
+    transition: opacity 0.3s;
+  }
+</style>
+
+<script>
+  import { gsap } from "gsap";
+
+  const lock = document.querySelector(".lock") as HTMLElement;
+  const inner = lock.querySelector(".lock__inner") as HTMLElement;
+  const arrow = lock.querySelector(".lock__arrow") as HTMLElement;
+
+  const NAV_H = 64; // navbar height in px
+  const HERO_SCALE = 1.2; // hero text = docked text × this. tune to taste.
+
+  // start in hero: text rendered at its natural (docked) size, scaled up
+  gsap.set(inner, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
+
+  let docked = false;
+  function setDocked(next: boolean) {
+    if (next === docked) return; // idempotent — repeated scroll events do nothing
+    docked = next;
+
+    gsap.to(lock, {
+      height: docked ? NAV_H : window.innerHeight,
+      duration: 0.6,
+      ease: "power3.inOut",
+    });
+    gsap.to(inner, {
+      scale: docked ? 1 : HERO_SCALE, // uniform → no squish, ever
+      duration: 0.6,
+      ease: "power3.inOut",
+    });
+    gsap.to(arrow, { opacity: docked ? 0 : 1, duration: 0.3 });
+  }
+
+  arrow.addEventListener("click", () =>
+    window.scrollTo({ top: 200, behavior: "smooth" }),
+  );
+
+  let ticking = false;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        setDocked(window.scrollY > 60);
+        ticking = false;
+      });
+    },
+    { passive: true },
+  );
+</script>
