@@ -2,13 +2,13 @@
 interface Props {
   centered?: boolean;
   phrases?: string[];
-  cycle?: boolean;
+  infinite?: boolean;
 }
 
 const {
   centered = false,
   phrases = ["Oi, é o victor", "Hi, this is Victor", "もしもし、ビクターです"],
-  cycle = true,
+  infinite = true,
 } = Astro.props;
 ---
 
@@ -33,8 +33,11 @@ const {
     color: var(--hot);
   }
 </style>
-<div class="stage" data-config={JSON.stringify({ centered, phrases, cycle })}>
-  {centered ? <div class="track" /> : null}
+<div
+  class="stage"
+  data-config={JSON.stringify({ centered, phrases, infinite })}
+>
+  <div class="track"></div>
 </div>
 
 <script>
@@ -69,10 +72,11 @@ const {
     const centered = !!cfg.centered;
     const phrases = cfg.phrases ?? [];
     if (!phrases.length) return;
-    const cycle = !!cfg.cycle;
+    let infinite = !!cfg.infinite;
 
     const track = stage.querySelector<HTMLElement>(".track");
-    const element = centered && track ? track : stage;
+    let align: "center" | "start" = centered ? "center" : "start";
+    gsap.set(track, { left: align === "center" ? "50%" : "1.5rem" });
     let current = "";
     let tl: gsap.core.Timeline;
 
@@ -129,10 +133,7 @@ const {
         x += charWidth(str[k]);
       }
       const half = x / 2;
-      if (centered) {
-        return xs.map((v) => v - half);
-      }
-      return xs;
+      return align === "center" ? xs.map((v) => v - half) : xs;
     }
 
     // cyclic a–z distance; spaces only match spaces
@@ -179,7 +180,7 @@ const {
         toX = offsets(to);
 
       tl?.kill(); // interrupt any in-flight morph cleanly
-      element.replaceChildren();
+      track!.replaceChildren();
 
       tl = gsap.timeline({ defaults: { ease: "power3.inOut" } });
       const fills: HTMLElement[] = [];
@@ -190,7 +191,7 @@ const {
           // matched: slide + roll
           const span = mkCell(from[i]);
           gsap.set(span, { color: "var(--ink)", opacity: 0.5 });
-          element.appendChild(span);
+          track!.appendChild(span);
           gsap.set(span, { left: fromX[i] + "ch" });
           tl.to(span, { left: toX[j] + "ch", duration: 0.45 }, 0);
           rollTween(tl, span, from[i], to[j]);
@@ -198,7 +199,7 @@ const {
           // fill: fades in later
           const span = mkCell(to[j]);
           gsap.set(span, { color: "var(--cool)" });
-          element.appendChild(span);
+          track!.appendChild(span);
           gsap.set(span, { left: toX[j] + "ch", opacity: 0 });
           fills.push(span);
         }
@@ -207,7 +208,7 @@ const {
       for (const i of removed) {
         // extras: fade where they stood
         const span = mkCell(from[i]);
-        element.appendChild(span);
+        track!.appendChild(span);
         gsap.set(span, { left: fromX[i] + "ch" });
         tl.to(
           span,
@@ -226,19 +227,69 @@ const {
       return tl;
     }
 
-    function loop(i = 0, finish = false) {
-      const tl = morph(phrases[i]);
-      if (!finish) {
-        if (!cycle && i + 1 >= phrases.length) {
-          gsap.delayedCall(2.5, () => loop((i + 1) % phrases.length, true));
-        } else {
-          tl.eventCallback("onComplete", () =>
-            gsap.delayedCall(2.5, () => loop((i + 1) % phrases.length)),
-          );
+    let phraseIndex = 0;
+    let pending: gsap.core.Tween | null = null;
+
+    function scheduleNext() {
+      let finish = false;
+      pending = gsap.delayedCall(2.5, () => {
+        if (phraseIndex + 1 >= phrases.length && !infinite) {
+          finish = true;
         }
-      }
+        phraseIndex = (phraseIndex + 1) % phrases.length;
+        cycle(phraseIndex, finish);
+      });
     }
-    loop();
+    function cycle(i = 0, finish = false) {
+      phraseIndex = i;
+      const t = morph(phrases[i]);
+      if (!finish) t.eventCallback("onComplete", scheduleNext);
+    }
+
+    cycle();
+
+    function setFinish(finish: boolean) {
+      infinite = !finish;
+    }
+
+    function setAlign(next: "center" | "start") {
+      if (next === align) return;
+      pending?.kill(); // stop the queued advance
+      tl?.kill(); // stop any in-flight morph
+
+      const from = current || phrases[phraseIndex];
+      const oldXs = offsets(from); // positions in the OLD basis
+      align = next;
+      const newXs = offsets(from); // positions in the NEW basis
+      current = from;
+
+      track!.replaceChildren();
+      gsap.to(track, {
+        left: align === "center" ? "50%" : "1.5rem",
+        duration: 0.5,
+        ease: "power3.inOut",
+      });
+
+      tl = gsap.timeline({
+        defaults: { ease: "power3.inOut" },
+        onComplete: scheduleNext,
+      });
+      [...from].forEach((ch, k) => {
+        const span = mkCell(ch);
+        gsap.set(span, {
+          color: "var(--cool)",
+          opacity: 1,
+          left: oldXs[k] + "ch",
+        });
+        track!.appendChild(span);
+        tl!.to(span, { left: newXs[k] + "ch", duration: 0.5 }, 0);
+      });
+    }
+
+    stage.addEventListener("setalign", (e) => {
+      setFinish((e as CustomEvent).detail === "start");
+      setAlign((e as CustomEvent).detail);
+    });
   }
 
   document.querySelectorAll<HTMLElement>(".stage").forEach(initStage);

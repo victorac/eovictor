@@ -3,7 +3,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
 ---
 
 <div class="lock">
-  <div class="lock__inner"><ShiftingPhrases centered={true}/></div>
+  <div class="lock__inner"><ShiftingPhrases centered={true} /></div>
   <button class="lock__arrow" aria-label="Continue">↓</button>
 </div>
 
@@ -21,6 +21,10 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     align-items: center;
     justify-content: center; /* flex does ALL the positioning */
   }
+  .lock :global(.stage) {
+    max-width: none;
+    font-size: 1rem;
+  }
   .lock__inner {
     width: 100%; /* track sits at 50% → centered horizontally */
     display: flex;
@@ -29,7 +33,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     will-change: transform;
   }
   .lock__arrow {
-    position: absolute;
+    position: fixed;
     bottom: 2rem;
     left: 50%;
     transform: translateX(-50%);
@@ -48,9 +52,10 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   const lock = document.querySelector(".lock") as HTMLElement;
   const inner = lock.querySelector(".lock__inner") as HTMLElement;
   const arrow = lock.querySelector(".lock__arrow") as HTMLElement;
+  const stageEl = lock.querySelector(".stage") as HTMLElement;
 
   const NAV_H = 64; // navbar height in px
-  const HERO_SCALE = 1.2; // hero text = docked text × this. tune to taste.
+  const HERO_SCALE = 2.0; // hero text = docked text × this. tune to taste.
 
   // start in hero: text rendered at its natural (docked) size, scaled up
   gsap.set(inner, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
@@ -59,6 +64,10 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   function setDocked(next: boolean) {
     if (next === docked) return; // idempotent — repeated scroll events do nothing
     docked = next;
+
+    stageEl.dispatchEvent(
+      new CustomEvent("setalign", { detail: docked ? "start" : "center" }),
+    );
 
     gsap.to(lock, {
       height: docked ? NAV_H : window.innerHeight,
