@@ -258,31 +258,38 @@ const {
       tl?.kill(); // stop any in-flight morph
 
       const from = current || phrases[phraseIndex];
-      const oldXs = offsets(from); // positions in the OLD basis
-      align = next;
-      const newXs = offsets(from); // positions in the NEW basis
       current = from;
 
-      track!.replaceChildren();
-      gsap.to(track, {
-        left: align === "center" ? "50%" : "1.5rem",
-        duration: 0.5,
-        ease: "power3.inOut",
-      });
-
       tl = gsap.timeline({
-        defaults: { ease: "power3.inOut" },
+        defaults: { ease: "power2.inOut" },
         onComplete: scheduleNext,
       });
-      [...from].forEach((ch, k) => {
-        const span = mkCell(ch);
-        gsap.set(span, {
-          color: "var(--cool)",
-          opacity: 1,
-          left: oldXs[k] + "ch",
+
+      // 1. fade the current cells out where they stand (no movement)
+      const old = [...track!.children] as HTMLElement[];
+      tl.to(old, { opacity: 0, duration: 0.25 }, 0);
+
+      // 2. at the fade's midpoint, switch anchor + move the track, then build the new cells
+      tl.add(() => {
+        align = next;
+        gsap.set(track, { left: align === "center" ? "50%" : "1.5rem" });
+        track!.replaceChildren();
+
+        const newXs = offsets(from);
+        const spans = [...from].map((ch, k) => {
+          const span = mkCell(ch);
+          gsap.set(span, {
+            color: "var(--cool)",
+            opacity: 0,
+            left: newXs[k] + "ch",
+          });
+          track!.appendChild(span);
+          return span;
         });
-        track!.appendChild(span);
-        tl!.to(span, { left: newXs[k] + "ch", duration: 0.5 }, 0);
+
+        // ONE call → ">" evaluated once → all share the start, stagger spaces them.
+        // duration + stagger match morph()'s fills, so it reads at the same speed.
+        tl!.to(spans, { opacity: 1, duration: 0.3, stagger: 0.09 }, ">");
       });
     }
 
