@@ -23,7 +23,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   }
   .lock :global(.stage) {
     max-width: none;
-    font-size: 1rem;
+    font-size: 1.1rem;
   }
   .lock__inner {
     width: 100%; /* track sits at 50% → centered horizontally */
@@ -55,7 +55,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   const stageEl = lock.querySelector(".stage") as HTMLElement;
 
   const NAV_H = 64; // navbar height in px
-  const HERO_SCALE = 2.0; // hero text = docked text × this. tune to taste.
+  const HERO_SCALE = 1.5; // hero text = docked text × this. tune to taste.
 
   // start in hero: text rendered at its natural (docked) size, scaled up
   gsap.set(inner, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
@@ -83,7 +83,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   }
 
   arrow.addEventListener("click", () =>
-    window.scrollTo({ top: 200, behavior: "smooth" }),
+    window.scrollTo({ top: 600, behavior: "smooth" }),
   );
 
   let ticking = false;

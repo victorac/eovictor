@@ -1,24 +1,34 @@
 ---
+
+import CityMap from "../components/CityMap.astro";
 import NavHero from "../components/NavHero.astro";
 import Layout from "../layouts/Layout.astro";
 import "../styles/globals.css";
 ---
 
 <style>
-	body{
-		background-color: #1f1f24;
-	}
-  .first-hello {
-    margin-top: 20rem;
+  body {
+    /* background-color: #1f1f24; */
+  }
+  .scrub {
+    height: 600px;
+    width: 100%;
+  }
+  .name {
+    font-weight: 300;
   }
 </style>
 <Layout>
   <NavHero />
-  <h1>First hello !</h1>
-  <h1>hello</h1>
-  <h1>hello</h1>
-  <h1>hello</h1>
-  <h1>hello</h1>
+  <div class="scrub"></div>
+  <div class="name">Victor de Abreu Campos</div>
+  <h1 class="name">Software Engineer</h1>
+  <CityMap focusOffset={[80, -105]} width="min(1100px, 96vw)" aspectRatio="2 / 1"/>
+  <h2>hello</h2>
+  <h3>hello</h3>
+  <h4>hello</h4>
+  <h5>hello</h5>
+  <p>Hi! how are you? this is a paragrsph</p>
   <h1>hello</h1>
   <h1>hello</h1>
   <h1>hello</h1>
