@@ -1,0 +1,242 @@
+---
+// CityMap.astro
+interface Props {
+  cityName?: string;
+  regionName?: string;
+  center?: [number, number];
+  focusOffset?: [number, number]; // px nudge of the city within the frame: [dx, dy]
+  width?: string;
+  aspectRatio?: string;
+}
+const {
+  cityName = "São Paulo",
+  regionName = "Pinheiros",
+  center = [-46.633, -23.5505],
+  focusOffset = [0, 0],
+  width = "min(620px, 92vw)",
+  aspectRatio = "3 / 2",
+} = Astro.props;
+---
+
+<div id="map-wrap" data-city={cityName} data-region={regionName}
+     data-center={JSON.stringify(center)} data-offset={JSON.stringify(focusOffset)}
+     style={`width:${width}; aspect-ratio:${aspectRatio}`}>
+  <svg id="map" aria-label={`Map of the world; click ${cityName} to zoom in`}></svg>
+  <div id="city-label" class="map-label"></div>
+  <div id="region-label" class="map-label"></div>
+  <button id="back-btn" class="map-btn" type="button">← Globe</button>
+  <button id="recenter-btn" class="map-btn" type="button">Recenter</button>
+</div>
+
+<style is:global>
+  #map-wrap { position: relative; overflow: hidden; }
+  #map-wrap svg { width: 100%; height: 100%; display: block; cursor: grab;
+                  -webkit-mask-image: radial-gradient(ellipse at center, #000 42%, transparent 90%);
+                  mask-image: radial-gradient(ellipse at center, #000 42%, transparent 90%); }
+  #map-wrap.in-city svg { cursor: default; }
+
+  #map-wrap .country   { fill: rgba(74,77,87,.18); stroke: rgba(232,230,223,.32);
+                         stroke-width: .6; vector-effect: non-scaling-stroke; }
+  #map-wrap .water     { fill: rgba(76,194,168,.07); stroke: rgba(76,194,168,.30);
+                         stroke-width: 1; vector-effect: non-scaling-stroke; }
+  #map-wrap .park      { fill: rgba(74,77,87,.20); stroke: none; }
+  #map-wrap .street    { fill: none; stroke: var(--dim); stroke-width: 1;
+                         stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  #map-wrap .avenue    { stroke: rgba(232,230,223,.45); stroke-width: 1.3; }
+  #map-wrap .highlight { fill: rgba(255,90,54,.09); stroke: var(--hot); stroke-width: 1.4;
+                         vector-effect: non-scaling-stroke; }
+
+  /* labels/markers are positioned by JS every frame, so NO css transition here */
+  #map-wrap .map-label { position: absolute; transform: translate(-50%,-50%);
+                         pointer-events: none; opacity: 0; white-space: nowrap;
+                         font-family: "Roboto", sans-serif; }
+  #map-wrap #city-label   { color: var(--ink); font-weight: 300; font-size: 19px; letter-spacing: .32em; }
+  #map-wrap #region-label { color: var(--ink); font-weight: 400; font-size: 11px; letter-spacing: .14em; }
+
+  #map-wrap .marker { position: absolute; transform: translate(-50%,-50%); cursor: pointer;
+                      width: 9px; height: 9px; font-family: "Roboto", sans-serif; }
+  #map-wrap .marker .dot { width: 9px; height: 9px; border-radius: 50%;
+                           background: var(--hot); box-shadow: 0 0 0 4px rgba(255,90,54,.18); }
+  #map-wrap .marker .name { position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+                            white-space: nowrap; color: var(--ink); font-size: 12px; letter-spacing: .12em; }
+
+  #map-wrap .map-btn { position: absolute; top: 12px; opacity: 0; pointer-events: none; z-index: 2;
+                       background: transparent; color: var(--ink); border: 1px solid var(--dim);
+                       border-radius: 6px; padding: 6px 12px; font: 400 12px "Roboto", sans-serif;
+                       letter-spacing: .08em; cursor: pointer; transition: opacity .25s linear; }
+  #map-wrap #back-btn { left: 12px; }
+  #map-wrap #recenter-btn { right: 12px; }
+  #map-wrap.in-city .map-btn { opacity: 1; pointer-events: auto; }
+  #map-wrap .map-btn:hover { border-color: var(--ink); }
+</style>
+
+<script>
+  import * as d3 from "d3";
+  import * as topojson from "topojson-client";
+  import world from "world-atlas/countries-110m.json";
+  import { gsap } from "gsap";
+  // d3 expects the opposite polygon winding from the GeoJSON spec; without this,
+  // filled layers paint their complement (everything except the shape).
+  import rewind from "@mapbox/geojson-rewind";
+
+  const wrap = document.getElementById("map-wrap")!;
+  const center = JSON.parse(wrap.dataset.center!) as [number, number];
+  const offset = JSON.parse(wrap.dataset.offset!) as [number, number];
+
+  const CITIES = [{
+    name: wrap.dataset.city!,
+    region: wrap.dataset.region!,
+    center,
+    focusOffset: offset,            // per-city: nudge how it's framed
+    data: {
+      water: "/data/sp-water.geojson",
+      green: "/data/sp-green.geojson",
+      streets: "/data/sp-streets.geojson",
+      highlight: "/data/sp-highlight.geojson",
+    },
+  }];
+
+  const W = wrap.clientWidth, H = wrap.clientHeight;
+  const fc = (features: any[]) => ({ type: "FeatureCollection", features } as any);
+
+  const svg = d3.select<SVGSVGElement, unknown>("#map").attr("viewBox", `0 0 ${W} ${H}`);
+  // Natural Earth: a proper world shape, no polar stretching
+  const projection = d3.geoNaturalEarth1().fitSize([W, H], { type: "Sphere" });
+  const path = d3.geoPath(projection);
+  const viewport = svg.append("g");
+
+  const countries = topojson.feature(world as any, (world as any).objects.countries).features;
+  const gCountry = viewport.append("g");
+  gCountry.append("path").attr("class", "country").attr("d", path(fc(countries)) as any);
+
+  const gWater = viewport.append("g").style("opacity", 0);
+  const gParks = viewport.append("g").style("opacity", 0);
+  const gStreets = viewport.append("g").style("opacity", 0);
+  const gHi = viewport.append("g").style("opacity", 0);
+
+  const cityLabel = document.getElementById("city-label")!;
+  const regionLabel = document.getElementById("region-label")!;
+
+  const markers = CITIES.map((c) => {
+    const m = document.createElement("div");
+    m.className = "marker";
+    m.innerHTML = `<span class="dot"></span><span class="name">${c.name}</span>`;
+    m.addEventListener("click", () => goCity(c));
+    wrap.appendChild(m);
+    return { city: c, el: m };
+  });
+
+  const CITY_K = 1500;                          // arrival framing
+  const CITY_MIN_K = 1000, CITY_MAX_K = 3500;   // how far the user may zoom inside a city
+  const K_START = 600, K_FULL = 1000;           // detail is fully shown by CITY_MIN_K, so it never fades while exploring
+  let state: "globe" | "city" = "globe";
+  let activeCity = CITIES[0];
+  let regionAnchor: [number, number] = projection(activeCity.center)!;
+  const loaded = new Set<string>();
+  const cityBounds = new Map<string, [[number, number], [number, number]]>();
+
+  async function loadDetail(c: typeof CITIES[number]) {
+    if (loaded.has(c.name)) return;
+    const [water, green, streets, hi] = await Promise.all([
+      d3.json<any>(c.data.water), d3.json<any>(c.data.green),
+      d3.json<any>(c.data.streets), d3.json<any>(c.data.highlight),
+    ]);
+    // rewind only the FILLED layers (streets are lines, winding is irrelevant)
+    const W2 = rewind(water, true), G2 = rewind(green, true), H2 = rewind(hi, true);
+    [gWater, gParks, gStreets, gHi].forEach((g) => g.selectAll("path").remove());
+    gWater.append("path").attr("class", "water").attr("d", path(W2) as any);
+    gParks.append("path").attr("class", "park").attr("d", path(G2) as any);
+    const isAve = (f: any) => ["motorway", "trunk", "primary"].includes(f.properties?.highway);
+    gStreets.append("path").attr("class", "street")
+      .attr("d", path(fc(streets.features.filter((f: any) => !isAve(f)))) as any);
+    gStreets.append("path").attr("class", "street avenue")
+      .attr("d", path(fc(streets.features.filter(isAve))) as any);
+    gHi.append("path").attr("class", "highlight").attr("d", path(H2) as any);
+    activeCity.region = H2.features?.[0]?.properties?.name ?? c.region;
+    regionAnchor = path.centroid(H2);
+
+    // pan box = bounds of all the city geometry, padded a bit, in base projection px
+    const all = fc([...streets.features, ...(G2.features ?? []), ...(W2.features ?? [])]);
+    const b = path.bounds(all);
+    const padX = (b[1][0] - b[0][0]) * 0.2, padY = (b[1][1] - b[0][1]) * 0.2;
+    cityBounds.set(c.name, [[b[0][0] - padX, b[0][1] - padY], [b[1][0] + padX, b[1][1] + padY]]);
+    loaded.add(c.name);
+  }
+
+  async function goCity(c: typeof CITIES[number]) {
+    activeCity = c;
+    cityLabel.textContent = c.name;
+    await loadDetail(c);
+    regionLabel.textContent = activeCity.region;
+    state = "city";
+    wrap.classList.add("in-city");
+    zoom.scaleExtent([CITY_MIN_K, CITY_MAX_K]);           // allow a constrained zoom range
+    const b = cityBounds.get(c.name);
+    if (b) zoom.translateExtent(b);                       // pan only within the city box
+    flyToTransform(transformFor(c.center, CITY_K, c.focusOffset));
+  }
+  function goGlobe() {
+    state = "globe";
+    wrap.classList.remove("in-city");
+    zoom.scaleExtent([1, CITY_MAX_K]).translateExtent([[0, 0], [W, H]]);
+    flyToTransform(d3.zoomIdentity);
+  }
+  document.getElementById("back-btn")!.addEventListener("click", goGlobe);
+  document.getElementById("recenter-btn")!.addEventListener("click",
+    () => flyToTransform(transformFor(activeCity.center, CITY_K, activeCity.focusOffset)));
+
+  const zoom = d3.zoom<SVGSVGElement, unknown>()
+    .scaleExtent([1, CITY_MAX_K])
+    .translateExtent([[0, 0], [W, H]])
+    .filter((e: any) => {
+      if (e.type === "dblclick") return false;          // never double-click zoom
+      if (e.type === "wheel") return state === "city";   // wheel-zoom only inside a city
+      return !e.button;                                  // drag-pan in both views
+    })
+    .on("zoom", (e) => {
+      const t = e.transform;
+      viewport.attr("transform", t.toString());
+      const lod = Math.max(0, Math.min(1, (t.k - K_START) / (K_FULL - K_START)));
+
+      gWater.style("opacity", lod);
+      gParks.style("opacity", lod);
+      gStreets.style("opacity", lod);
+      gHi.style("opacity", lod);
+      gCountry.style("opacity", 1 - 0.6 * lod);
+
+      const cp = t.apply(projection(activeCity.center)!);
+      cityLabel.style.left = `${cp[0]}px`;
+      cityLabel.style.top = `${cp[1] - 26}px`;
+      cityLabel.style.opacity = `${lod}`;
+      const rp = t.apply(regionAnchor);
+      regionLabel.style.left = `${rp[0]}px`;
+      regionLabel.style.top = `${rp[1]}px`;
+      regionLabel.style.opacity = `${lod}`;
+
+      for (const { city, el } of markers) {
+        const mp = t.apply(projection(city.center)!);
+        el.style.left = `${mp[0]}px`;
+        el.style.top = `${mp[1]}px`;
+        const o = Math.max(0, 1 - lod * 1.6);
+        el.style.opacity = `${o}`;
+        el.style.pointerEvents = o > 0.1 ? "auto" : "none";
+      }
+    });
+
+  svg.call(zoom);
+  svg.call(zoom.transform as any, d3.zoomIdentity);
+
+  // k centers [lng,lat]; offset nudges it in screen px (+dx moves the city right)
+  function transformFor([lng, lat]: [number, number], k: number, off: [number, number] = [0, 0]) {
+    const p = projection([lng, lat])!;
+    return d3.zoomIdentity.translate(W / 2 - k * p[0] + off[0], H / 2 - k * p[1] + off[1]).scale(k);
+  }
+  function flyToTransform(target: d3.ZoomTransform, dur = 2.4) {
+    const cur = d3.zoomTransform(svg.node()!);
+    const o = { k: cur.k, x: cur.x, y: cur.y };
+    gsap.to(o, {
+      k: target.k, x: target.x, y: target.y, duration: dur, ease: "power2.inOut",
+      onUpdate: () => svg.call(zoom.transform as any, d3.zoomIdentity.translate(o.x, o.y).scale(o.k)),
+    });
+  }
+</script>
