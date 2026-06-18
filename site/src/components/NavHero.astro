@@ -93,7 +93,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
       if (ticking) return;
       ticking = true;
       requestAnimationFrame(() => {
-        setDocked(window.scrollY > 60);
+        setDocked(window.scrollY > 0);
         ticking = false;
       });
     },
