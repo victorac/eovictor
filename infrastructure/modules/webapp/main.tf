@@ -1,6 +1,6 @@
 locals {
   name   = "${var.project}-${var.env}-${var.subdomain}"
-  domain = "${var.subdomain}.eovictor.com"
+  domain = "${var.domain_override}" != "" ? var.domain_override : "${var.subdomain}.eovictor.com"
 }
 
 # ── S3 bucket ─────────────────────────────────────────────────────────────────
@@ -141,9 +141,10 @@ resource "aws_s3_bucket_policy" "app" {
 # ── Route53 alias ─────────────────────────────────────────────────────────────
 
 resource "aws_route53_record" "app" {
-  zone_id = var.zone_id
-  name    = local.domain
-  type    = "A"
+  zone_id         = var.zone_id
+  name            = local.domain
+  type            = "A"
+  allow_overwrite = true
 
   alias {
     name                   = aws_cloudfront_distribution.app.domain_name
