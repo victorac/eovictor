@@ -37,7 +37,9 @@ import "../styles/globals.css";
       <article class="card project">
         <span class="when">Apr 2025 – Jun 2025</span>
         <h3>Demand forecasting — Sales and Operations Planning</h3>
-        <span class="tags">Python · MLFlow · machine learning · data engineering</span>
+        <span class="tags"
+          >Python · MLFlow · machine learning · data engineering</span
+        >
       </article>
     </section>
   </main>
@@ -45,31 +47,94 @@ import "../styles/globals.css";
 
 <style is:global>
   /* the page must be able to scroll for NavHero to dock — don't lock the body */
-  html, body { margin: 0; }
+  html,
+  body {
+    margin: 0;
+  }
 
-  #map-bg  { position: fixed; inset: 0; z-index: 0; }
-  #map-dim { position: fixed; inset: 0; z-index: 1; pointer-events: none;
-             background: radial-gradient(ellipse at center, transparent 30%, rgba(14,15,19,.55) 100%); }
+  #map-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  #map-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at center,
+      transparent 30%,
+      rgba(14, 15, 19, 0.55) 100%
+    );
+  }
 
   /* NavHero positions itself fixed (z-index ~100 from the component).
      Keep links above it so they stay visible in both states. */
-  #links { position: fixed; top: 0; right: 0; z-index: 200; display: flex; gap: 18px;
-           padding: 20px 22px; font: 400 14px "Roboto", sans-serif; color: var(--ink); }
-  #links a { color: var(--ink); }
+  #links {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    gap: 18px;
+    padding: 20px 22px;
+    font:
+      400 14px "Roboto",
+      sans-serif;
+    color: var(--ink);
+  }
+  #links a {
+    color: var(--ink);
+  }
 
   /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
      fall through to the map in the gaps; cards re-enable themselves.
      padding-top:100vh reserves the first screen for the hero/map. */
-  #content { position: relative; z-index: 5; pointer-events: none;
-             max-width: 1100px; margin: 0 auto; padding: 100vh 24px 40vh; }
-  #content .card, #content a, #content button { pointer-events: auto; }
+  #content {
+    position: relative;
+    z-index: 5;
+    pointer-events: none;
+    width: 100%;
+    max-width: 1800px;
+    padding: 100vh 24px 40vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #content .card,
+  #content a,
+  #content button {
+    pointer-events: auto;
+  }
 
-  .block { margin-bottom: 40vh; }          /* gaps let the map show between sections */
-  .block h2 { font-size: 2rem; color: var(--ink); font-weight: 300; }
+  .block {
+    margin-bottom: 40vh;
+  } /* gaps let the map show between sections */
+  .block h2 {
+    font-size: 2rem;
+    color: var(--ink);
+    font-weight: 300;
+  }
 
-  .card { background: rgba(20,21,26,.55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-          border: 1px solid rgba(74,77,87,.4); border-radius: 10px; padding: 18px 22px; margin-top: 14px;
-          color: var(--ink); font-family: "Roboto", sans-serif; }
-  .card.project { display: grid; gap: 6px; }
-  .card .when, .card .tags { color: var(--dim); font-size: 13px; }
+  .card {
+    background: rgba(20, 21, 26, 0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(74, 77, 87, 0.4);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin-top: 14px;
+    color: var(--ink);
+    font-family: "Roboto", sans-serif;
+    width: fit-content;
+  }
+  .card.project {
+    display: grid;
+    gap: 6px;
+  }
+  .card .when,
+  .card .tags {
+    color: var(--dim);
+    font-size: 13px;
+  }
 </style>
