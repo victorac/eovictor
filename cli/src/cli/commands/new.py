@@ -42,6 +42,7 @@ def delete_files(name: str):
 
 
 def run_terraform():
+    run(["terraform", "init"], cwd=INFRASTRUCTURE_DIR)
     run(["terraform", "apply", "-auto-approve"], cwd=INFRASTRUCTURE_DIR)
     result = run(
         ["terraform", "output", "-json"],

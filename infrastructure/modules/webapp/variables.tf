@@ -1,3 +1,9 @@
+variable "domain_override" {
+  type        = string
+  default     = ""
+  description = "Override the computed domain. Use for apex (eovictor.com) deployments."
+}
+
 variable "subdomain" {
   type        = string
   description = "Subdomain label (e.g. 'stonks'). Full domain becomes <subdomain>.eovictor.com"
