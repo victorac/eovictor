@@ -2,13 +2,33 @@
 import ShiftingPhrases from "./ShiftingPhrases.astro";
 ---
 
-<div class="lock">
-  <div class="lock__inner"><ShiftingPhrases centered={true} /></div>
-  <button class="lock__arrow" aria-label="Continue">⌄</button>
+<div class="hero">
+  <div class="hero__inner">
+    <ShiftingPhrases centered={true} />
+    <div id="links">
+      <a href="https://linkedin.com/in/victordeac">
+        <img width="16px" height="16px" src="InBug-White.png" />
+        <span>LinkedIn</span>
+      </a>
+      <a href="https://github.com/victorac">
+        <img
+          width="16px"
+          height="16px"
+          src="GitHub_Invertocat_White_Clearspace.svg"
+        />
+        <span> GitHub </span>
+      </a>
+      <button id="copy-email">
+        <img width="16px" height="16px" src="mail.svg" />
+        <span> hello@eovictor.com </span>
+      </button>
+    </div>
+  </div>
+  <button class="hero__arrow" aria-label="Continue">⌄</button>
 </div>
 
 <style>
-  .lock {
+  .hero {
     position: fixed;
     top: 0;
     left: 0;
@@ -21,18 +41,20 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     align-items: center;
     justify-content: center; /* flex does ALL the positioning */
   }
-  .lock :global(.stage) {
+  .hero :global(.stage) {
     max-width: none;
     font-size: 1.1rem;
   }
-  .lock__inner {
-    width: 100%; /* track sits at 50% → centered horizontally */
+  .hero__inner {
+    height: 100%;
+    width: 100%;
+    max-width: 1200px;
     display: flex;
-    justify-content: center; /* centers the 22ch stage horizontally */
+    justify-content: center;
     align-items: center;
     will-change: transform;
   }
-  .lock__arrow {
+  .hero__arrow {
     position: fixed;
     bottom: 2rem;
     left: 50%;
@@ -44,21 +66,80 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     cursor: pointer;
     transition: opacity 0.3s;
   }
+  #links {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 20px 22px;
+    height: 64px;
+    font:
+      400 14px "Roboto",
+      sans-serif;
+    color: var(--ink);
+  }
+  #links a {
+    color: var(--ink);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  #links button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--ink);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #links a > span {
+    display: none;
+  }
+  #links button > span {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    #links a > span {
+      display: inline;
+    }
+    #links button > span {
+      display: inline;
+    }
+  }
 </style>
 
 <script>
   import { gsap } from "gsap";
 
-  const lock = document.querySelector(".lock") as HTMLElement;
-  const inner = lock.querySelector(".lock__inner") as HTMLElement;
-  const arrow = lock.querySelector(".lock__arrow") as HTMLElement;
-  const stageEl = lock.querySelector(".stage") as HTMLElement;
+  const hero = document.querySelector(".hero") as HTMLElement;
+  const inner = hero.querySelector(".hero__inner") as HTMLElement;
+  const arrow = hero.querySelector(".hero__arrow") as HTMLElement;
+  const stageEl = hero.querySelector(".stage") as HTMLElement;
+  const copyBtn = inner.querySelector("#copy-email") as HTMLElement;
+
+  copyBtn.addEventListener("click", () =>
+    copyTextToClipboard("hello@eovictor.com"),
+  );
+
+  async function copyTextToClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      console.error("Failed to copy: ", err);
+    }
+  }
 
   const NAV_H = 64; // navbar height in px
   const HERO_SCALE = 1.5; // hero text = docked text × this. tune to taste.
 
   // start in hero: text rendered at its natural (docked) size, scaled up
-  gsap.set(inner, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
+  gsap.set(stageEl, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
 
   let docked = false;
   function setDocked(next: boolean) {
@@ -69,12 +150,12 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
       new CustomEvent("setalign", { detail: docked ? "start" : "center" }),
     );
 
-    gsap.to(lock, {
+    gsap.to(hero, {
       height: docked ? NAV_H : window.innerHeight,
       duration: 0.6,
       ease: "power3.inOut",
     });
-    gsap.to(inner, {
+    gsap.to(stageEl, {
       scale: docked ? 1 : HERO_SCALE,
       duration: 0.6,
       ease: "power3.inOut",

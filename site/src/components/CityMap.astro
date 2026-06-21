@@ -260,7 +260,7 @@ const sizeStyle = fill
   let state: "globe" | "city" = "globe";
   let activeCity = CITIES[0];
   let regionAnchor: [number, number] = [0, 0];
-  let curT = d3.zoomIdentity;
+  let currentTransform = d3.zoomIdentity;
   const dataCache = new Map<string, any>();
 
   function tzBand(offsetHours: number): Feature<Polygon, GeoJsonProperties> {
@@ -297,20 +297,20 @@ const sizeStyle = fill
       .attr("d", path(tzBand(utcOffset)) as any);
   }
 
-  function drawCity(c: (typeof CITIES)[number]) {
-    const d = dataCache.get(c.name);
-    if (!d) return;
+  function drawCity(city: (typeof CITIES)[number]) {
+    const data = dataCache.get(city.name);
+    if (!data) return;
     [gWater, gParks, gStreets, gHi].forEach((g) =>
       g.selectAll("path").remove(),
     );
     gWater
       .append("path")
       .attr("class", "water")
-      .attr("d", path(d.water) as any);
+      .attr("d", path(data.water) as any);
     gParks
       .append("path")
       .attr("class", "park")
-      .attr("d", path(d.green) as any);
+      .attr("d", path(data.green) as any);
     const isAve = (f: any) =>
       ["motorway", "trunk", "primary"].includes(f.properties?.highway);
     gStreets
@@ -318,19 +318,19 @@ const sizeStyle = fill
       .attr("class", "street")
       .attr(
         "d",
-        path(fc(d.streets.features.filter((f: any) => !isAve(f)))) as any,
+        path(fc(data.streets.features.filter((f: any) => !isAve(f)))) as any,
       );
     gStreets
       .append("path")
       .attr("class", "street avenue")
-      .attr("d", path(fc(d.streets.features.filter(isAve))) as any);
+      .attr("d", path(fc(data.streets.features.filter(isAve))) as any);
     gHi
       .append("path")
       .attr("class", "highlight")
-      .attr("d", path(d.hi) as any);
-    activeCity.region = d.hi.features?.[0]?.properties?.name ?? c.region;
+      .attr("d", path(data.hi) as any);
+    activeCity.region = data.hi.features?.[0]?.properties?.name ?? city.region;
     regionLabel.textContent = activeCity.region;
-    regionAnchor = path.centroid(d.hi);
+    regionAnchor = path.centroid(data.hi);
   }
 
   async function loadDetail(c: (typeof CITIES)[number]) {
@@ -350,10 +350,13 @@ const sizeStyle = fill
   }
 
   // apply a transform: move the map + reposition/fade the overlays
-  function applyTransform(t: d3.ZoomTransform) {
-    curT = t;
-    viewport.attr("transform", t.toString());
-    const lod = Math.max(0, Math.min(1, (t.k - K_START) / (K_FULL - K_START)));
+  function applyTransform(transform: d3.ZoomTransform) {
+    currentTransform = transform;
+    viewport.attr("transform", transform.toString());
+    const lod = Math.max(
+      0,
+      Math.min(1, (transform.k - K_START) / (K_FULL - K_START)),
+    );
     gWater.style("opacity", lod);
     gParks.style("opacity", lod);
     gStreets.style("opacity", lod);
@@ -361,17 +364,17 @@ const sizeStyle = fill
     gCountry.style("opacity", 1 - 0.6 * lod);
     gTz.style("opacity", Math.max(0, 1 - lod * 1.6));
 
-    const cp = t.apply(projection(activeCity.center)!);
+    const cp = transform.apply(projection(activeCity.center)!);
     cityLabel.style.left = `${cp[0]}px`;
     cityLabel.style.top = `${cp[1] - 32}px`;
     cityLabel.style.opacity = `${lod}`;
-    const rp = t.apply(regionAnchor);
+    const rp = transform.apply(regionAnchor);
     regionLabel.style.left = `${rp[0]}px`;
     regionLabel.style.top = `${rp[1]}px`;
     regionLabel.style.opacity = `${lod}`;
 
     for (const { city, el } of markers) {
-      const mp = t.apply(projection(city.center)!);
+      const mp = transform.apply(projection(city.center)!);
       el.style.left = `${mp[0]}px`;
       el.style.top = `${mp[1]}px`;
       el.style.opacity = `${Math.max(0, 1 - lod * 1.6)}`;
@@ -381,15 +384,19 @@ const sizeStyle = fill
   function transformFor(
     [lng, lat]: [number, number],
     k: number,
-    off: [number, number] = [0, 0],
+    offset: [number, number] = [0, 0],
   ) {
     const p = projection([lng, lat])!;
     return d3.zoomIdentity
-      .translate(W / 2 - k * p[0] + off[0], H / 2 - k * p[1] + off[1])
+      .translate(W / 2 - k * p[0] + offset[0], H / 2 - k * p[1] + offset[1])
       .scale(k);
   }
   function flyTo(target: d3.ZoomTransform, dur = 2.4) {
-    const o = { k: curT.k, x: curT.x, y: curT.y };
+    const o = {
+      k: currentTransform.k,
+      x: currentTransform.x,
+      y: currentTransform.y,
+    };
     gsap.to(o, {
       k: target.k,
       x: target.x,
@@ -413,7 +420,7 @@ const sizeStyle = fill
   function goGlobe() {
     state = "globe";
     wrap.classList.remove("in-city");
-    flyTo(d3.zoomIdentity);
+    flyTo(globeTransform());
   }
   function toggle() {
     state === "globe" ? goCity(activeCity) : goGlobe();
@@ -425,6 +432,14 @@ const sizeStyle = fill
     toggle();
   });
   window.addEventListener("citymap:toggle", toggle);
+
+  function globeTransform(): d3.ZoomTransform {
+    if (H <= W && W > 1000) return d3.zoomIdentity;
+    const [[, y0], [, y1]] = d3.geoPath(projection).bounds({ type: "Sphere" });
+    const k = H / (y1 - y0);
+    const [lng, lat] = activeCity.center;
+    return transformFor([lng, lat + 18], k);
+  }
 
   function setSize() {
     W = wrap.clientWidth;
@@ -439,7 +454,7 @@ const sizeStyle = fill
     applyTransform(
       state === "city"
         ? transformFor(activeCity.center, CITY_K, activeCity.focusOffset)
-        : d3.zoomIdentity,
+        : globeTransform(),
     );
   }
 
@@ -461,7 +476,7 @@ const sizeStyle = fill
   // init
   setSize();
   drawWorld();
-  applyTransform(d3.zoomIdentity);
+  applyTransform(globeTransform());
   let rt: number;
   window.addEventListener("resize", () => {
     clearTimeout(rt);

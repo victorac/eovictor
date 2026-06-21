@@ -1,47 +1,34 @@
 ---
 import CityMap from "../components/CityMap.astro";
 import NavHero from "../components/NavHero.astro";
+import Projects from "../components/Projects.astro";
 import Layout from "../layouts/Layout.astro";
 import "../styles/globals.css";
 ---
 
 <Layout>
-  <!-- fixed map background (behind everything) -->
+  <!-- fixed map background -->
   <div id="map-bg"><CityMap fill={true} focusOffset={[50, -105]} /></div>
   <div id="map-dim"></div>
 
-  <!-- the hero. It positions itself fixed and docks to a navbar on real scroll,
-       which is exactly what reveals the map behind it. Render it directly —
-       don't wrap it in another fixed bar. -->
   <NavHero />
 
-  <!-- static links, always visible top-right (sit above NavHero) -->
-  <div id="links">
-    <a href="https://linkedin.com/in/victordeac">LinkedIn</a>
-    <a href="https://github.com/victorac">GitHub</a>
-    <span>hello@eovictor.com</span>
-  </div>
+ 
 
-  <!-- content flows in normal scroll, over the fixed map -->
   <main id="content">
     <section class="block">
-      <h2>About Me</h2>
       <div class="card">
         <strong>Victor de Abreu Campos</strong>
-        <p>Software Engineer — MSc in Computer Science</p>
+        <p>Software Engineer · MSc in Computer Science</p>
+        <p>
+          I work mainly with software and web applications, with background in
+          data and a bit of machine learning.
+        </p>
+        <p>Based in São Paulo.</p>
       </div>
     </section>
 
-    <section class="block">
-      <h2>Projects</h2>
-      <article class="card project">
-        <span class="when">Apr 2025 – Jun 2025</span>
-        <h3>Demand forecasting — Sales and Operations Planning</h3>
-        <span class="tags"
-          >Python · MLFlow · machine learning · data engineering</span
-        >
-      </article>
-    </section>
+    <Projects />
   </main>
 </Layout>
 
@@ -69,24 +56,6 @@ import "../styles/globals.css";
     );
   }
 
-  /* NavHero positions itself fixed (z-index ~100 from the component).
-     Keep links above it so they stay visible in both states. */
-  #links {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 200;
-    display: flex;
-    gap: 18px;
-    padding: 20px 22px;
-    font:
-      400 14px "Roboto",
-      sans-serif;
-    color: var(--ink);
-  }
-  #links a {
-    color: var(--ink);
-  }
 
   /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
      fall through to the map in the gaps; cards re-enable themselves.
@@ -96,7 +65,7 @@ import "../styles/globals.css";
     z-index: 5;
     pointer-events: none;
     width: 100%;
-    max-width: 1800px;
+    max-width: 1200px;
     padding: 100vh 24px 40vh;
     display: flex;
     flex-direction: column;
@@ -127,6 +96,17 @@ import "../styles/globals.css";
     color: var(--ink);
     font-family: "Roboto", sans-serif;
     width: fit-content;
+  }
+  .card-dim {
+    background: radial-gradient(
+      ellipse at center,
+      transparent 30%,
+      rgba(14, 15, 19, 0.55) 100%
+    );
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
   }
   .card.project {
     display: grid;
