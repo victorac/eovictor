@@ -15,7 +15,7 @@ const rewind = require("@mapbox/geojson-rewind");
 const DATA_DIR = new URL("../public/data/", import.meta.url);
 
 const FILES = [
-  { src: "sp-water-3.geojson",   out: "sp-water-smooth.geojson",     tol: 0.0003, chaikin: 2, minRingPts: 6 },
+  { src: "sp-water.geojson",   out: "sp-water-smooth.geojson",     tol: 0.0003, chaikin: 2, minRingPts: 6 },
   { src: "sp-green.geojson",     out: "sp-green-smooth.geojson",     tol: 0.001,  chaikin: 2, minRingPts: 6 },
   { src: "sp-highlight.geojson", out: "sp-highlight-smooth.geojson", tol: 0,      chaikin: 2, minRingPts: 4 },
 ];
