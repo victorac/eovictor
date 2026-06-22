@@ -135,15 +135,14 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     }
   }
 
-  const NAV_H = 64; // navbar height in px
-  const HERO_SCALE = 1.5; // hero text = docked text × this. tune to taste.
+  const NAV_H = 64;
+  const HERO_SCALE = 1.5;
 
-  // start in hero: text rendered at its natural (docked) size, scaled up
   gsap.set(stageEl, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
 
   let docked = false;
   function setDocked(next: boolean) {
-    if (next === docked) return; // idempotent — repeated scroll events do nothing
+    if (next === docked) return;
     docked = next;
 
     stageEl.dispatchEvent(
@@ -164,13 +163,25 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   }
 
   arrow.addEventListener("click", () =>
-    window.scrollTo({ top: 600, behavior: "smooth" }),
+    window.scrollTo({ top: window.innerHeight, behavior: "smooth" }),
   );
 
   let ticking = false;
+  let mapState = "globe";
   window.addEventListener(
     "scroll",
     () => {
+      if (mapState === "globe" && window.scrollY >= window.innerHeight + 150) {
+        window.dispatchEvent(new CustomEvent("citymap:toggle"));
+        mapState = "city";
+      }
+      if (
+        mapState === "city" &&
+        window.scrollY < Math.max(0, window.innerHeight - 150)
+      ) {
+        window.dispatchEvent(new CustomEvent("citymap:toggle"));
+        mapState = "globe";
+      }
       if (ticking) return;
       ticking = true;
       requestAnimationFrame(() => {
