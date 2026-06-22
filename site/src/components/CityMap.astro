@@ -253,8 +253,8 @@ const sizeStyle = fill
     wrap.appendChild(m);
     return { city: c, el: m };
   });
+  let CITY_K = 1500;
 
-  const CITY_K = 1500;
   const K_START = 600,
     K_FULL = 1000;
   let state: "globe" | "city" = "globe";
@@ -445,6 +445,11 @@ const sizeStyle = fill
   function resize() {
     setSize();
     drawWorld();
+    if (W < 480) {
+      CITY_K = 4500;
+    } else {
+      CITY_K = 1500;
+    }
     if (dataCache.has(activeCity.name)) drawCity(activeCity);
     applyTransform(
       state === "city"
