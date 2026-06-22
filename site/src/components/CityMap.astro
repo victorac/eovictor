@@ -81,7 +81,7 @@ const sizeStyle = fill
     vector-effect: non-scaling-stroke;
   }
   #map-wrap .water {
-    fill: none;
+    fill: rgba(76, 194, 198, 1);
     stroke: rgba(76, 194, 198, 1);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
@@ -211,10 +211,10 @@ const sizeStyle = fill
       center,
       focusOffset: offset,
       data: {
-        water: "/data/sp-water.geojson",
-        green: "/data/sp-green.geojson",
+        water: "/data/sp-water-smooth.geojson",
+        green: "/data/sp-green-smooth.geojson",
         streets: "/data/sp-streets.geojson",
-        highlight: "/data/sp-highlight.geojson",
+        highlight: "/data/sp-highlight-smooth.geojson",
       },
     },
   ];
@@ -341,12 +341,7 @@ const sizeStyle = fill
       d3.json<any>(c.data.streets),
       d3.json<any>(c.data.highlight),
     ]);
-    dataCache.set(c.name, {
-      water: rewind(water, true),
-      green: rewind(green, true),
-      hi: rewind(hi, true),
-      streets,
-    });
+    dataCache.set(c.name, { water, green, hi, streets });
   }
 
   // apply a transform: move the map + reposition/fade the overlays
