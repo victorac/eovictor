@@ -23,3 +23,7 @@ body {
   gap: 2.5rem;
   padding: 2rem;
 }
+
+img, svg {
+  color-scheme: light dark;
+}   
