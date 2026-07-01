@@ -164,6 +164,20 @@ const sizeStyle = fill
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   }
 
+  #map-wrap .marker .mclock {
+    position: absolute;
+    left: 0%;
+    bottom: 100%;
+    margin-left: 6px;
+    margin-bottom: 4px;
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+
   #map-wrap #clock {
     position: absolute;
     left: 14px;
@@ -202,7 +216,6 @@ const sizeStyle = fill
   const offset = JSON.parse(wrap.dataset.offset!) as [number, number];
   const utcOffset = Number(wrap.dataset.utc);
   const timeZone = wrap.dataset.tz!;
-  const tzLabel = wrap.dataset.tzlabel!;
 
   const CITIES = [
     {
@@ -249,9 +262,11 @@ const sizeStyle = fill
   const markers = CITIES.map((c) => {
     const m = document.createElement("div");
     m.className = "marker";
-    m.innerHTML = `<span class="dot"></span><span class="name">${c.name}</span>`;
+    // .mclock rides at the top-right of the city name in the globe view and
+    // fades out with the marker as we zoom into the city.
+    m.innerHTML = `<span class="dot"></span><span class="name">${c.name}<span class="mclock"></span></span>`;
     wrap.appendChild(m);
-    return { city: c, el: m };
+    return { city: c, el: m, clockEl: m.querySelector(".mclock") as HTMLElement };
   });
   let CITY_K = 1500;
 
@@ -374,6 +389,9 @@ const sizeStyle = fill
       el.style.top = `${mp[1]}px`;
       el.style.opacity = `${Math.max(0, 1 - lod * 1.6)}`;
     }
+    // the bottom-left clock belongs to the city view; in the globe view the
+    // marker clock takes over, so crossfade this one in with the zoom.
+    clock.style.opacity = `${0.9 * lod}`;
   }
 
   function transformFor(
@@ -403,6 +421,13 @@ const sizeStyle = fill
     });
   }
 
+  // The desktop focusOffset (px) nudges the city aside to clear the content
+  // column. On mobile there's no side column and the offset is a big fraction
+  // of the width, so center the city instead.
+  function cityOffset(): [number, number] {
+    return W < 480 ? [84, -40] : activeCity.focusOffset;
+  }
+
   async function goCity(c: (typeof CITIES)[number]) {
     activeCity = c;
     cityLabel.textContent = c.name;
@@ -410,7 +435,7 @@ const sizeStyle = fill
     drawCity(c);
     state = "city";
     wrap.classList.add("in-city");
-    flyTo(transformFor(c.center, CITY_K, c.focusOffset));
+    flyTo(transformFor(c.center, CITY_K, cityOffset()));
   }
   function goGlobe() {
     state = "globe";
@@ -441,19 +466,21 @@ const sizeStyle = fill
     H = wrap.clientHeight;
     svg.attr("viewBox", `0 0 ${W} ${H}`);
     projection.fitSize([W, H], { type: "Sphere" });
+    // Zoom depends on viewport width; compute it here so the city view is
+    // framed correctly on first load too — not only after a resize event.
+    CITY_K = W < 480 ? 4200 : 1500;
   }
   function resize() {
+    // Mobile browsers fire `resize` when the address bar shows/hides. With the
+    // background pinned to the large-viewport height, the map box doesn't
+    // actually change, so bail out to avoid a needless re-fit and any jitter.
+    if (wrap.clientWidth === W && wrap.clientHeight === H) return;
     setSize();
     drawWorld();
-    if (W < 480) {
-      CITY_K = 4500;
-    } else {
-      CITY_K = 1500;
-    }
     if (dataCache.has(activeCity.name)) drawCity(activeCity);
     applyTransform(
       state === "city"
-        ? transformFor(activeCity.center, CITY_K, activeCity.focusOffset)
+        ? transformFor(activeCity.center, CITY_K, cityOffset())
         : globeTransform(),
     );
   }
@@ -467,8 +494,11 @@ const sizeStyle = fill
     second: "2-digit",
     hour12: false,
   });
+  const utcLabel = `UTC${utcOffset >= 0 ? "+" : ""}${utcOffset}`;
   const tick = () => {
-    clock.textContent = `${tzLabel} · ${clockFmt.format(new Date())}`;
+    const text = `${clockFmt.format(new Date())} · ${utcLabel}`;
+    clock.textContent = text;
+    for (const { clockEl } of markers) clockEl.textContent = text;
   };
   tick();
   setInterval(tick, 1000);

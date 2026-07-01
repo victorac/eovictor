@@ -33,7 +33,6 @@ import "../styles/globals.css";
 </Layout>
 
 <style is:global>
-  /* the page must be able to scroll for NavHero to dock — don't lock the body */
   html,
   body {
     margin: 0;
@@ -41,12 +40,20 @@ import "../styles/globals.css";
 
   #map-bg {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
     z-index: 0;
   }
   #map-dim {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100lvh;
     z-index: 1;
     pointer-events: none;
     background: radial-gradient(
