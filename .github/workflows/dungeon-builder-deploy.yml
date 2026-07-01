@@ -26,7 +26,7 @@ jobs:
           aws-region: us-east-1
 
       - name: Sync to S3
-        run: aws s3 sync dungeon-builder/frontend/dist/ s3://${{ vars.DUNGEONBUILDER_FRONTEND_BUCKET }} --delete
+        run: aws s3 sync dungeon-builder/ s3://${{ vars.DUNGEONBUILDER_FRONTEND_BUCKET }} --delete
 
       - name: Invalidate CloudFront cache
         run: |
