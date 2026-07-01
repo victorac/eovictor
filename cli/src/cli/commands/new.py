@@ -1,5 +1,6 @@
 import json
 import subprocess
+import re
 import click
 from jinja2 import Environment, FileSystemLoader
 from ..database import db, save_db
@@ -42,6 +43,7 @@ def delete_files(name: str):
 
 
 def run_terraform():
+    run(["terraform", "init"], cwd=INFRASTRUCTURE_DIR)
     run(["terraform", "apply", "-auto-approve"], cwd=INFRASTRUCTURE_DIR)
     result = run(
         ["terraform", "output", "-json"],
@@ -79,16 +81,17 @@ def new(name: str, backend: bool):
     click.echo(f"Creating {name}")
 
     # GITHUB ACTIONS
-    click.echo(f"Writing github action file")
+    click.echo(f"\n----\nWriting github action file")
+    gh_var_name = re.sub(r"[^a-zA-Z0-9_]", "", name)
     gh_deploy_action_template = env.get_template("deploy.yml.j2")
     gh_deploy_action_rendered = gh_deploy_action_template.render(
-        name=name, backend=backend
+        name=name, backend=backend, gh_var_name=gh_var_name
     )
     with open(f"{WORKFLOWS_DIR}/{name}-deploy.yml", "w") as f:
         f.write(gh_deploy_action_rendered)
 
     # TERRAFORM FILES
-    click.echo(f"Writing terraform files")
+    click.echo(f"\n----\nWriting terraform files")
     port = BASE_PORT
     if backend and db:
         port = max(app.get("port", BASE_PORT - 1) for app in db.values()) + 1
@@ -107,7 +110,7 @@ def new(name: str, backend: bool):
     with open(f"{INFRASTRUCTURE_DIR}/iam.tf", "w") as f:
         f.write(tf_iam_rendered)
 
-    click.echo(f"Running terraform apply")
+    click.echo(f"\n----\nRunning terraform apply")
     # TERRAFORM APPLY
     try:
         result = run_terraform()
@@ -122,6 +125,7 @@ def new(name: str, backend: bool):
         delete_files(name)
         raise e
 
+    click.echo(f"\n----\nSetting up github variables")
     # GITHUB VARIABLES SETUP
     github_repo = ""
     with open(f"{INFRASTRUCTURE_DIR}/terraform.tfvars", "r") as f:
@@ -141,9 +145,10 @@ def new(name: str, backend: bool):
         raise click.ClickException(f"Github repository not found")
 
     github_variables = {
-        f"{name.upper()}_FRONTEND_BUCKET": bucket,
-        f"{name.upper()}_CLOUDFRONT_DISTRIBUTION_ID": cf_id,
+        f"{gh_var_name.upper()}_FRONTEND_BUCKET": bucket,
+        f"{gh_var_name.upper()}_CLOUDFRONT_DISTRIBUTION_ID": cf_id,
     }
+    click.echo(f"Github variables: {github_variables}")
     try:
         set_github_vars(github_repo=github_repo, variables=github_variables)
     except Exception as e:

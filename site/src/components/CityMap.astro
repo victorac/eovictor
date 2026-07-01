@@ -1,0 +1,485 @@
+---
+// CityMap.astro — non-interactive map. Double-click (or a `citymap:toggle`
+// window event) animates between the globe view and the city view.
+interface Props {
+  cityName?: string;
+  regionName?: string;
+  center?: [number, number];
+  focusOffset?: [number, number];
+  width?: string;
+  aspectRatio?: string;
+  fill?: boolean; // true -> fill the parent container (for full-screen backgrounds)
+  utcOffset?: number;
+  timeZone?: string;
+  tzLabel?: string;
+}
+const {
+  cityName = "São Paulo",
+  regionName = "Vila Olímpia",
+  center = [-46.633, -23.5505],
+  focusOffset = [0, 0],
+  width = "96vw",
+  aspectRatio = "3 / 2",
+  fill = false,
+  utcOffset = -3,
+  timeZone = "America/Sao_Paulo",
+  tzLabel,
+} = Astro.props;
+const sizeStyle = fill
+  ? "width:100%; height:100%"
+  : `width:${width}; aspect-ratio:${aspectRatio}`;
+---
+
+<div
+  id="map-wrap"
+  data-city={cityName}
+  data-region={regionName}
+  data-center={JSON.stringify(center)}
+  data-offset={JSON.stringify(focusOffset)}
+  data-utc={String(utcOffset)}
+  data-tz={timeZone}
+  data-tzlabel={tzLabel ?? cityName}
+  style={sizeStyle}
+>
+  <svg
+    id="map"
+    aria-label={`Map of the world; double-click to zoom to ${cityName}`}></svg>
+  <div id="city-label" class="map-label"></div>
+  <div id="region-label" class="map-label"></div>
+  <div id="clock"></div>
+</div>
+
+<style is:global>
+  #map-wrap {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #map-wrap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    -webkit-mask-image: radial-gradient(
+      ellipse at center,
+      #000 42%,
+      transparent 90%
+    );
+    mask-image: radial-gradient(ellipse at center, #000 42%, transparent 90%);
+  }
+
+  #map-wrap .country {
+    fill: rgba(74, 77, 87, 0.18);
+    stroke: rgba(232, 230, 223, 0.32);
+    stroke-width: 0.6;
+    vector-effect: non-scaling-stroke;
+  }
+  #map-wrap .tz {
+    fill: rgba(76, 194, 168, 0.1);
+    stroke: rgba(76, 194, 168, 0.35);
+    stroke-width: 0.6;
+    vector-effect: non-scaling-stroke;
+  }
+  #map-wrap .water {
+    fill: rgba(76, 194, 198, 1);
+    stroke: rgba(76, 194, 198, 1);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  #map-wrap .park {
+    fill: rgba(74, 177, 87, 0.3);
+    stroke: none;
+  }
+  #map-wrap .street {
+    fill: none;
+    stroke: var(--dim);
+    stroke-width: 1;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  #map-wrap .avenue {
+    stroke: rgba(232, 230, 223, 0.45);
+    stroke-width: 1.3;
+  }
+  #map-wrap .highlight {
+    fill: rgba(255, 90, 54, 0.09);
+    stroke: var(--hot);
+    stroke-width: 1.4;
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* labels positioned by JS every frame (no css transition). Legible chips so
+     text reads over the streets/highlight beneath it. */
+  #map-wrap .map-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    opacity: 0;
+    white-space: nowrap;
+    font-family: "Roboto", sans-serif;
+    padding: 5px 12px;
+    border-radius: 7px;
+    background: rgba(14, 15, 19, 0.62);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+  }
+  #map-wrap #city-label {
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 1.2rem;
+    letter-spacing: 0.3em;
+  }
+  #map-wrap #region-label {
+    color: var(--ink);
+    font-weight: 500;
+    font-size: 0.95rem;
+    letter-spacing: 0.14em;
+  }
+
+  #map-wrap .marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    width: 9px;
+    height: 9px;
+    font-family: "Roboto", sans-serif;
+  }
+  #map-wrap .marker .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--hot);
+    box-shadow: 0 0 0 4px rgba(255, 90, 54, 0.18);
+  }
+  #map-wrap .marker .name {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+
+  #map-wrap #clock {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    z-index: 2;
+    opacity: 0.9;
+    color: var(--ink);
+    font:
+      400 12px "Roboto",
+      sans-serif;
+    letter-spacing: 0.14em;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+</style>
+
+<script>
+  import * as d3 from "d3";
+  import * as topojson from "topojson-client";
+  import type {
+    FeatureCollection,
+    Geometry,
+    GeoJsonProperties,
+    Feature,
+    Polygon,
+  } from "geojson";
+  import type { Topology, GeometryCollection } from "topojson-specification";
+
+  import world from "world-atlas/countries-110m.json";
+  import { gsap } from "gsap";
+  import rewind from "@mapbox/geojson-rewind";
+
+  const wrap = document.getElementById("map-wrap")!;
+  const center = JSON.parse(wrap.dataset.center!) as [number, number];
+  const offset = JSON.parse(wrap.dataset.offset!) as [number, number];
+  const utcOffset = Number(wrap.dataset.utc);
+  const timeZone = wrap.dataset.tz!;
+  const tzLabel = wrap.dataset.tzlabel!;
+
+  const CITIES = [
+    {
+      name: wrap.dataset.city!,
+      region: wrap.dataset.region!,
+      center,
+      focusOffset: offset,
+      data: {
+        water: "/data/sp-water-smooth.geojson",
+        green: "/data/sp-green-smooth.geojson",
+        streets: "/data/sp-streets.geojson",
+        highlight: "/data/sp-highlight-smooth.geojson",
+      },
+    },
+  ];
+
+  let W = wrap.clientWidth,
+    H = wrap.clientHeight;
+  const fc = (features: any[]) =>
+    ({ type: "FeatureCollection", features }) as any;
+
+  const svg = d3.select<SVGSVGElement, unknown>("#map");
+  const projection = d3.geoNaturalEarth1();
+  const path = d3.geoPath(projection);
+  const viewport = svg.append("g");
+
+  const topo = world as unknown as Topology;
+  const countries = (
+    topojson.feature(
+      topo,
+      topo.objects.countries as GeometryCollection,
+    ) as FeatureCollection<Geometry, GeoJsonProperties>
+  ).features;
+  const gCountry = viewport.append("g");
+  const gTz = viewport.append("g");
+  const gWater = viewport.append("g").style("opacity", 0);
+  const gParks = viewport.append("g").style("opacity", 0);
+  const gStreets = viewport.append("g").style("opacity", 0);
+  const gHi = viewport.append("g").style("opacity", 0);
+
+  const cityLabel = document.getElementById("city-label")!;
+  const regionLabel = document.getElementById("region-label")!;
+
+  const markers = CITIES.map((c) => {
+    const m = document.createElement("div");
+    m.className = "marker";
+    m.innerHTML = `<span class="dot"></span><span class="name">${c.name}</span>`;
+    wrap.appendChild(m);
+    return { city: c, el: m };
+  });
+  let CITY_K = 1500;
+
+  const K_START = 600,
+    K_FULL = 1000;
+  let state: "globe" | "city" = "globe";
+  let activeCity = CITIES[0];
+  let regionAnchor: [number, number] = [0, 0];
+  let currentTransform = d3.zoomIdentity;
+  const dataCache = new Map<string, any>();
+
+  function tzBand(offsetHours: number): Feature<Polygon, GeoJsonProperties> {
+    const c = offsetHours * 15,
+      lo = c - 7.5,
+      hi = c + 7.5,
+      top = 84,
+      bot = -84,
+      step = 3;
+    const ring: [number, number][] = [];
+    for (let lat = bot; lat <= top; lat += step) ring.push([lo, lat]);
+    for (let lat = top; lat >= bot; lat -= step) ring.push([hi, lat]);
+    ring.push([lo, bot]);
+    return rewind(
+      {
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Polygon", coordinates: [ring] },
+      },
+      true,
+    );
+  }
+
+  function drawWorld() {
+    gCountry.selectAll("path").remove();
+    gCountry
+      .append("path")
+      .attr("class", "country")
+      .attr("d", path(fc(countries)) as any);
+    gTz.selectAll("path").remove();
+    gTz
+      .append("path")
+      .attr("class", "tz")
+      .attr("d", path(tzBand(utcOffset)) as any);
+  }
+
+  function drawCity(city: (typeof CITIES)[number]) {
+    const data = dataCache.get(city.name);
+    if (!data) return;
+    [gWater, gParks, gStreets, gHi].forEach((g) =>
+      g.selectAll("path").remove(),
+    );
+    gWater
+      .append("path")
+      .attr("class", "water")
+      .attr("d", path(data.water) as any);
+    gParks
+      .append("path")
+      .attr("class", "park")
+      .attr("d", path(data.green) as any);
+    const isAve = (f: any) =>
+      ["motorway", "trunk", "primary"].includes(f.properties?.highway);
+    gStreets
+      .append("path")
+      .attr("class", "street")
+      .attr(
+        "d",
+        path(fc(data.streets.features.filter((f: any) => !isAve(f)))) as any,
+      );
+    gStreets
+      .append("path")
+      .attr("class", "street avenue")
+      .attr("d", path(fc(data.streets.features.filter(isAve))) as any);
+    gHi
+      .append("path")
+      .attr("class", "highlight")
+      .attr("d", path(data.hi) as any);
+    activeCity.region = data.hi.features?.[0]?.properties?.name ?? city.region;
+    regionLabel.textContent = activeCity.region;
+    regionAnchor = path.centroid(data.hi);
+  }
+
+  async function loadDetail(c: (typeof CITIES)[number]) {
+    if (dataCache.has(c.name)) return;
+    const [water, green, streets, hi] = await Promise.all([
+      d3.json<any>(c.data.water),
+      d3.json<any>(c.data.green),
+      d3.json<any>(c.data.streets),
+      d3.json<any>(c.data.highlight),
+    ]);
+    dataCache.set(c.name, { water, green, hi, streets });
+  }
+
+  // apply a transform: move the map + reposition/fade the overlays
+  function applyTransform(transform: d3.ZoomTransform) {
+    currentTransform = transform;
+    viewport.attr("transform", transform.toString());
+    const lod = Math.max(
+      0,
+      Math.min(1, (transform.k - K_START) / (K_FULL - K_START)),
+    );
+    gWater.style("opacity", lod);
+    gParks.style("opacity", lod);
+    gStreets.style("opacity", lod);
+    gHi.style("opacity", lod);
+    gCountry.style("opacity", 1 - 0.6 * lod);
+    gTz.style("opacity", Math.max(0, 1 - lod * 1.6));
+
+    const cp = transform.apply(projection(activeCity.center)!);
+    cityLabel.style.left = `${cp[0]}px`;
+    cityLabel.style.top = `${cp[1] - 32}px`;
+    cityLabel.style.opacity = `${lod}`;
+    const rp = transform.apply(regionAnchor);
+    regionLabel.style.left = `${rp[0]}px`;
+    regionLabel.style.top = `${rp[1]}px`;
+    regionLabel.style.opacity = `${lod}`;
+
+    for (const { city, el } of markers) {
+      const mp = transform.apply(projection(city.center)!);
+      el.style.left = `${mp[0]}px`;
+      el.style.top = `${mp[1]}px`;
+      el.style.opacity = `${Math.max(0, 1 - lod * 1.6)}`;
+    }
+  }
+
+  function transformFor(
+    [lng, lat]: [number, number],
+    k: number,
+    offset: [number, number] = [0, 0],
+  ) {
+    const p = projection([lng, lat])!;
+    return d3.zoomIdentity
+      .translate(W / 2 - k * p[0] + offset[0], H / 2 - k * p[1] + offset[1])
+      .scale(k);
+  }
+  function flyTo(target: d3.ZoomTransform, dur = 2.4) {
+    const o = {
+      k: currentTransform.k,
+      x: currentTransform.x,
+      y: currentTransform.y,
+    };
+    gsap.to(o, {
+      k: target.k,
+      x: target.x,
+      y: target.y,
+      duration: dur,
+      ease: "power2.inOut",
+      onUpdate: () =>
+        applyTransform(d3.zoomIdentity.translate(o.x, o.y).scale(o.k)),
+    });
+  }
+
+  async function goCity(c: (typeof CITIES)[number]) {
+    activeCity = c;
+    cityLabel.textContent = c.name;
+    await loadDetail(c);
+    drawCity(c);
+    state = "city";
+    wrap.classList.add("in-city");
+    flyTo(transformFor(c.center, CITY_K, c.focusOffset));
+  }
+  function goGlobe() {
+    state = "globe";
+    wrap.classList.remove("in-city");
+    flyTo(globeTransform());
+  }
+  function toggle() {
+    state === "globe" ? goCity(activeCity) : goGlobe();
+  }
+
+  // double-click / double-tap on the map, or a window event from elsewhere on the page
+  svg.node()!.addEventListener("dblclick", (e) => {
+    e.preventDefault();
+    toggle();
+  });
+  window.addEventListener("citymap:toggle", toggle);
+
+  function globeTransform(): d3.ZoomTransform {
+    if (H <= W && W > 1000) return d3.zoomIdentity;
+    const [[, y0], [, y1]] = d3.geoPath(projection).bounds({ type: "Sphere" });
+    const k = H / (y1 - y0);
+    const [lng, lat] = activeCity.center;
+    return transformFor([lng, lat + 18], k);
+  }
+
+  function setSize() {
+    W = wrap.clientWidth;
+    H = wrap.clientHeight;
+    svg.attr("viewBox", `0 0 ${W} ${H}`);
+    projection.fitSize([W, H], { type: "Sphere" });
+  }
+  function resize() {
+    setSize();
+    drawWorld();
+    if (W < 480) {
+      CITY_K = 4500;
+    } else {
+      CITY_K = 1500;
+    }
+    if (dataCache.has(activeCity.name)) drawCity(activeCity);
+    applyTransform(
+      state === "city"
+        ? transformFor(activeCity.center, CITY_K, activeCity.focusOffset)
+        : globeTransform(),
+    );
+  }
+
+  // clock
+  const clock = document.getElementById("clock")!;
+  const clockFmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const tick = () => {
+    clock.textContent = `${tzLabel} · ${clockFmt.format(new Date())}`;
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  // init
+  setSize();
+  drawWorld();
+  applyTransform(globeTransform());
+  let rt: number;
+  window.addEventListener("resize", () => {
+    clearTimeout(rt);
+    rt = window.setTimeout(resize, 150);
+  });
+</script>

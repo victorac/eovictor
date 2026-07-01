@@ -1,0 +1,194 @@
+---
+import ShiftingPhrases from "./ShiftingPhrases.astro";
+---
+
+<div class="hero">
+  <div class="hero__inner">
+    <ShiftingPhrases centered={true} />
+    <div id="links">
+      <a href="https://linkedin.com/in/victordeac">
+        <img width="16px" height="16px" src="InBug-White.png" />
+        <span>LinkedIn</span>
+      </a>
+      <a href="https://github.com/victorac">
+        <img
+          width="16px"
+          height="16px"
+          src="GitHub_Invertocat_White_Clearspace.svg"
+        />
+        <span> GitHub </span>
+      </a>
+      <button id="copy-email">
+        <img width="16px" height="16px" src="mail.svg" />
+        <span> hello@eovictor.com </span>
+      </button>
+    </div>
+  </div>
+  <button class="hero__arrow" aria-label="Continue">⌄</button>
+</div>
+
+<style>
+  .hero {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh; /* hero: full screen */
+    z-index: 100;
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center; /* flex does ALL the positioning */
+  }
+  .hero :global(.stage) {
+    max-width: none;
+    font-size: 1.1rem;
+  }
+  .hero__inner {
+    height: 100%;
+    width: 100%;
+    max-width: 1200px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    will-change: transform;
+  }
+  .hero__arrow {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: none;
+    border: none;
+    color: var(--ink);
+    font-size: 2rem;
+    cursor: pointer;
+    transition: opacity 0.3s;
+  }
+  #links {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 20px 22px;
+    height: 64px;
+    font:
+      400 14px "Roboto",
+      sans-serif;
+    color: var(--ink);
+  }
+  #links a {
+    color: var(--ink);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  #links button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--ink);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #links a > span {
+    display: none;
+  }
+  #links button > span {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    #links a > span {
+      display: inline;
+    }
+    #links button > span {
+      display: inline;
+    }
+  }
+</style>
+
+<script>
+  import { gsap } from "gsap";
+
+  const hero = document.querySelector(".hero") as HTMLElement;
+  const inner = hero.querySelector(".hero__inner") as HTMLElement;
+  const arrow = hero.querySelector(".hero__arrow") as HTMLElement;
+  const stageEl = hero.querySelector(".stage") as HTMLElement;
+  const copyBtn = inner.querySelector("#copy-email") as HTMLElement;
+
+  copyBtn.addEventListener("click", () =>
+    copyTextToClipboard("hello@eovictor.com"),
+  );
+
+  async function copyTextToClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (err) {
+      console.error("Failed to copy: ", err);
+    }
+  }
+
+  const NAV_H = 64;
+  const HERO_SCALE = 1.5;
+
+  gsap.set(stageEl, { scale: HERO_SCALE, transformOrigin: "50% 50%" });
+
+  let docked = false;
+  function setDocked(next: boolean) {
+    if (next === docked) return;
+    docked = next;
+
+    stageEl.dispatchEvent(
+      new CustomEvent("setalign", { detail: docked ? "start" : "center" }),
+    );
+
+    gsap.to(hero, {
+      height: docked ? NAV_H : window.innerHeight,
+      duration: 0.6,
+      ease: "power3.inOut",
+    });
+    gsap.to(stageEl, {
+      scale: docked ? 1 : HERO_SCALE,
+      duration: 0.6,
+      ease: "power3.inOut",
+    });
+    gsap.to(arrow, { opacity: docked ? 0 : 1, duration: 0.3 });
+  }
+
+  arrow.addEventListener("click", () =>
+    window.scrollTo({ top: window.innerHeight, behavior: "smooth" }),
+  );
+
+  let ticking = false;
+  let mapState = "globe";
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (mapState === "globe" && window.scrollY >= window.innerHeight + 150) {
+        window.dispatchEvent(new CustomEvent("citymap:toggle"));
+        mapState = "city";
+      }
+      if (
+        mapState === "city" &&
+        window.scrollY < Math.max(0, window.innerHeight - 150)
+      ) {
+        window.dispatchEvent(new CustomEvent("citymap:toggle"));
+        mapState = "globe";
+      }
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        setDocked(window.scrollY > 0);
+        ticking = false;
+      });
+    },
+    { passive: true },
+  );
+</script>

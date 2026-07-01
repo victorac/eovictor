@@ -8,5 +8,7 @@ module "iam" {
   deploy_branch = "main"
   cloudfront_distribution_arns = [
     module.stonks.distribution_arn,
+    module.site.distribution_arn,
+    module.dungeon-builder.distribution_arn,
   ]
 }

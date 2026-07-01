@@ -1,0 +1,139 @@
+<!--
+  Project cards — drop into Astro as e.g. src/components/Projects.astro
+  The colours below are placeholders so this previews standalone.
+  In your project, DELETE the :root block and use your real --bg / --dim /
+  --ink / --hot / --cool. The .projects rules are the part you actually lift.
+-->
+<link
+  href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+  rel="stylesheet"
+/>
+
+<style>
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Roboto", system-ui, sans-serif;
+    margin: 0;
+    padding: 3rem 1.5rem;
+  }
+
+  .projects {
+    max-width: 1200px;
+    
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .project {
+    /* transparent border is always present, so hover causes no layout shift */
+    background: rgba(20, 21, 26, 0.55);
+    border: 1px solid rgba(74, 77, 87, 0.4);
+    border-radius: 10px;
+    padding: 1rem 1.25rem 1rem 1.25rem;
+    transition: border-color 0.18s ease;
+    width: fit-content;
+  }
+
+  .project:hover,
+  .project:focus-within {
+    border-left-color: var(--hot);
+  }
+
+  .project__date {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--dim);
+    margin-bottom: 0.35rem;
+  }
+
+  .project__title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 0 0 0.4rem;
+    line-height: 1.3;
+  }
+
+  .project__desc {
+    font-size: 0.95rem;
+    line-height: 1.55;
+    margin: 0 0 0.6rem;
+    color: var(--ink);
+  }
+
+  .project__tags {
+    font-size: 0.82rem;
+    color: var(--dim);
+  }
+
+  .project__tags span:not(:last-child)::after {
+    content: " · ";
+    color: var(--dim);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .project {
+      transition: none;
+    }
+  }
+</style>
+
+<section class="projects">
+  <!-- replace titles with the real project names where you have them -->
+  <article class="project">
+    <time class="project__date">Jun 2025 – Feb 2026</time>
+    <h3 class="project__title">Data pipeline platform</h3>
+    <p class="project__desc">
+      A web application for building data pipelines, running data-engineering
+      and machine-learning jobs, and visualizing the results.
+    </p>
+    <p class="project__tags">
+      <span>Python</span><span>React</span><span>Fullstack</span><span>AWS</span
+      ><span>Infrastructure as Code</span><span>Machine learning</span><span
+        >Data engineering</span
+      >
+    </p>
+  </article>
+
+  <article class="project">
+    <time class="project__date">Apr 2025 – Jun 2025</time>
+    <h3 class="project__title">Demand forecasting</h3>
+    <p class="project__desc">
+      A demand-forecasting system supporting sales and operations planning.
+    </p>
+    <p class="project__tags">
+      <span>Python</span><span>MLflow</span><span>Machine learning</span><span
+        >Data engineering</span
+      >
+    </p>
+  </article>
+
+  <article class="project">
+    <time class="project__date">Dec 2024 – Apr 2025</time>
+    <h3 class="project__title">Anomaly detection</h3>
+    <p class="project__desc">
+      An anomaly-detection system for e-commerce data.
+    </p>
+    <p class="project__tags">
+      <span>Python</span><span>Databricks</span><span>Data engineering</span
+      ><span>Machine learning</span>
+    </p>
+  </article>
+
+  <article class="project">
+    <time class="project__date">Aug 2024 – Nov 2024</time>
+    <h3 class="project__title">UX engineering</h3>
+    <p class="project__desc">
+      Interface implementation and design work delivered as UX engineering
+      services.
+    </p>
+    <p class="project__tags">
+      <span>Figma</span><span>Angular</span><span>CSS</span><span
+        >JavaScript</span
+      >
+    </p>
+  </article>
+</section>

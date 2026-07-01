@@ -1,0 +1,120 @@
+---
+import CityMap from "../components/CityMap.astro";
+import NavHero from "../components/NavHero.astro";
+import Projects from "../components/Projects.astro";
+import Layout from "../layouts/Layout.astro";
+import "../styles/globals.css";
+---
+
+<Layout>
+  <!-- fixed map background -->
+  <div id="map-bg"><CityMap fill={true} focusOffset={[100, -100]} /></div>
+  <div id="map-dim"></div>
+
+  <NavHero />
+
+ 
+
+  <main id="content">
+    <section class="block">
+      <div class="card">
+        <strong>Victor de Abreu Campos</strong>
+        <p>Software Engineer · MSc in Computer Science</p>
+        <p>
+          I work mainly with software and web applications, with background in
+          data and a bit of machine learning.
+        </p>
+        <p>Based in São Paulo.</p>
+      </div>
+    </section>
+
+    <Projects />
+  </main>
+</Layout>
+
+<style is:global>
+  /* the page must be able to scroll for NavHero to dock — don't lock the body */
+  html,
+  body {
+    margin: 0;
+  }
+
+  #map-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  #map-dim {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(
+      ellipse at center,
+      transparent 30%,
+      rgba(14, 15, 19, 0.55) 100%
+    );
+  }
+
+
+  /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
+     fall through to the map in the gaps; cards re-enable themselves.
+     padding-top:100vh reserves the first screen for the hero/map. */
+  #content {
+    position: relative;
+    z-index: 5;
+    pointer-events: none;
+    width: 100%;
+    max-width: 1200px;
+    padding: 100vh 24px 40vh;
+    display: flex;
+    flex-direction: column;
+  }
+  #content .card,
+  #content a,
+  #content button {
+    pointer-events: auto;
+  }
+
+  .block {
+    margin-bottom: 40vh;
+  } /* gaps let the map show between sections */
+  .block h2 {
+    font-size: 2rem;
+    color: var(--ink);
+    font-weight: 300;
+  }
+
+  .card {
+    background: rgba(20, 21, 26, 0.55);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(74, 77, 87, 0.4);
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin-top: 14px;
+    color: var(--ink);
+    font-family: "Roboto", sans-serif;
+    width: fit-content;
+  }
+  .card-dim {
+    background: radial-gradient(
+      ellipse at center,
+      transparent 30%,
+      rgba(14, 15, 19, 0.55) 100%
+    );
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .card.project {
+    display: grid;
+    gap: 6px;
+  }
+  .card .when,
+  .card .tags {
+    color: var(--dim);
+    font-size: 13px;
+  }
+</style>
