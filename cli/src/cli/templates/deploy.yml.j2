@@ -69,11 +69,11 @@ jobs:
           aws-region: us-east-1
 
       - name: Sync to S3
-        run: aws s3 sync {{ name }}/frontend/dist/ s3://${{ "{{" }} vars.{{ name | upper }}_FRONTEND_BUCKET {{ "}}" }} --delete
+        run: aws s3 sync {{ name }}/frontend/dist/ s3://${{ "{{" }} vars.{{ gh_var_name | upper }}_FRONTEND_BUCKET {{ "}}" }} --delete
 
       - name: Invalidate CloudFront cache
         run: |
           aws cloudfront create-invalidation \
-            --distribution-id ${{ "{{" }} vars.{{ name | upper }}_CLOUDFRONT_DISTRIBUTION_ID {{ "}}" }} \
+            --distribution-id ${{ "{{" }} vars.{{ gh_var_name | upper }}_CLOUDFRONT_DISTRIBUTION_ID {{ "}}" }} \
             --paths "/*"
 
