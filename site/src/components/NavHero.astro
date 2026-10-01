@@ -162,33 +162,127 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     gsap.to(arrow, { opacity: docked ? 0 : 1, duration: 0.3 });
   }
 
-  arrow.addEventListener("click", () =>
-    window.scrollTo({ top: window.innerHeight, behavior: "smooth" }),
+  // ── Page states ───────────────────────────────────────────────────────────
+  // 0 hero            full-screen NavHero
+  // 1 intro           docked nav, globe view + São Paulo marker + intro card
+  // 2 projects        docked nav, zoomed-in city view + project cards
+  // Each state owns one scroll stop. Wheel / keys / the arrow move exactly one
+  // state per gesture; this is the only place that decides what a state looks
+  // like. (CSS scroll-snap stays as the native fallback for touch.)
+  const NAV_CLEAR = 96;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const docEl = document.documentElement;
+  let idx = 0;
+  let animating = false;
+
+  function stops(): number[] {
+    const top = (sel: string) =>
+      (document.querySelector(sel) as HTMLElement).getBoundingClientRect().top +
+      window.scrollY;
+    const max = docEl.scrollHeight - window.innerHeight;
+    return [
+      0,
+      Math.min(top("#content .block") - NAV_CLEAR, max),
+      Math.min(top("#content .projects") - NAV_CLEAR, max),
+    ];
+  }
+
+  function applyState(i: number) {
+    setDocked(i >= 1);
+    // projects state scrolls freely to the very bottom; snapping there would
+    // pull the page back up to the projects' top edge
+    docEl.style.scrollSnapType = i === 2 ? "none" : "";
+    window.dispatchEvent(
+      new CustomEvent("citymap:set", { detail: i === 2 ? "city" : "globe" }),
+    );
+  }
+
+  function go(i: number) {
+    i = Math.max(0, Math.min(2, i));
+    if (i === idx || animating) return;
+    idx = i;
+    applyState(i);
+    animating = true;
+    docEl.style.scrollSnapType = "none"; // let the tween drive, not the snapper
+    const o = { y: window.scrollY };
+    gsap.to(o, {
+      y: stops()[i],
+      duration: reduceMotion.matches ? 0 : 0.9,
+      ease: "power3.inOut",
+      onUpdate: () => window.scrollTo(0, o.y),
+      onComplete: () => {
+        animating = false;
+        docEl.style.scrollSnapType = idx === 2 ? "none" : "";
+      },
+    });
+  }
+
+  arrow.addEventListener("click", () => go(1));
+
+  // In the projects state the page may be taller than the screen: scrolling
+  // down is native there, and scrolling up only leaves the state once the
+  // top of the projects has been reached.
+  const nativeZone = (dir: number) =>
+    idx === 2 && (dir > 0 || window.scrollY > stops()[2] + 2);
+
+  let lastT = 0;
+  let lastAbs = 0;
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) < 1) return; // pinch-zoom / horizontal
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const abs = Math.abs(e.deltaY);
+      // trackpad momentum keeps firing after the fingers lift: only a pause or
+      // a clear re-acceleration counts as a new gesture
+      const now = performance.now();
+      const fresh = now - lastT > 150 || abs > lastAbs * 1.8 + 8;
+      lastT = now;
+      lastAbs = abs;
+      if (nativeZone(dir)) return;
+      e.preventDefault();
+      if (!animating && fresh) go(idx + dir);
+    },
+    { passive: false },
   );
 
-  let ticking = false;
-  let mapState = "globe";
+  window.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (e.key === " " && t?.closest?.("button, a")) return; // native activation
+    const down = ["ArrowDown", "PageDown", " "].includes(e.key) && !e.shiftKey;
+    const up = ["ArrowUp", "PageUp"].includes(e.key) || (e.key === " " && e.shiftKey);
+    if (!down && !up) return;
+    const dir = down ? 1 : -1;
+    if (nativeZone(dir)) return;
+    e.preventDefault();
+    go(idx + dir);
+  });
+
+  // Native scrolling (touch, scrollbar drag, restored scroll position): once it
+  // settles, adopt whichever state's stop is nearest.
+  let settle = 0;
   window.addEventListener(
     "scroll",
     () => {
-      if (mapState === "globe" && window.scrollY >= window.innerHeight + 150) {
-        window.dispatchEvent(new CustomEvent("citymap:toggle"));
-        mapState = "city";
-      }
-      if (
-        mapState === "city" &&
-        window.scrollY < Math.max(0, window.innerHeight - 150)
-      ) {
-        window.dispatchEvent(new CustomEvent("citymap:toggle"));
-        mapState = "globe";
-      }
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        setDocked(window.scrollY > 0);
-        ticking = false;
-      });
+      if (animating) return;
+      clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        const s = stops();
+        const y = window.scrollY;
+        const next = s.reduce(
+          (best, v, i) => (Math.abs(v - y) < Math.abs(s[best] - y) ? i : best),
+          0,
+        );
+        if (next !== idx) {
+          idx = next;
+          applyState(next);
+        }
+      }, 120);
     },
     { passive: true },
   );
+  window.addEventListener("load", () => {
+    if (window.scrollY > 0) window.dispatchEvent(new Event("scroll"));
+  });
 </script>

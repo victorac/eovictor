@@ -178,20 +178,35 @@ const sizeStyle = fill
     text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   }
 
-  #map-wrap #clock {
-    position: absolute;
+  /* The clock is re-parented to <body> by the script below so it can sit above
+     the scrolling content (the map layer is its own z-index:0 stacking context). */
+  #clock {
+    position: fixed;
     left: 14px;
     bottom: 12px;
-    z-index: 2;
+    z-index: 6; /* above #content (5), below the NavHero (100) */
     opacity: 0.9;
+    padding: 3px 10px;
+    background: #14151a;
+    border: 1px solid rgba(74, 77, 87, 0.6);
+    border-radius: 999px;
     color: var(--ink);
     font:
       400 12px "Roboto",
       sans-serif;
     letter-spacing: 0.14em;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     pointer-events: none;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  }
+
+  /* On phones the content cards span the bottom of the screen: park the clock
+     in the gap between the docked nav (64px) and the first card (96px). */
+  @media (max-width: 767px) {
+    #clock {
+      top: 70px;
+      bottom: auto;
+    }
   }
 </style>
 
@@ -452,6 +467,12 @@ const sizeStyle = fill
     toggle();
   });
   window.addEventListener("citymap:toggle", toggle);
+  // idempotent variant for the page's scroll state machine
+  window.addEventListener("citymap:set", (e) => {
+    const want = (e as CustomEvent<"globe" | "city">).detail;
+    if (want === "city" && state === "globe") goCity(activeCity);
+    if (want === "globe" && state === "city") goGlobe();
+  });
 
   function globeTransform(): d3.ZoomTransform {
     if (H <= W && W > 1000) return d3.zoomIdentity;
@@ -487,6 +508,7 @@ const sizeStyle = fill
 
   // clock
   const clock = document.getElementById("clock")!;
+  document.body.appendChild(clock); // lift out of the map's stacking context
   const clockFmt = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     hour: "2-digit",

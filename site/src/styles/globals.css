@@ -4,6 +4,7 @@
   --ink: #e8e6df;
   --hot: #ff5a36; /* rolling */
   --cool: #4cc2a8; /* settled */
+  --warm: #e8c547; /* highlight */
 }
 * {
   box-sizing: border-box;

@@ -12,18 +12,14 @@ import "../styles/globals.css";
   <div id="map-dim"></div>
 
   <NavHero />
-
- 
+  <div id="snap-top"></div>
 
   <main id="content">
     <section class="block">
       <div class="card">
         <strong>Victor de Abreu Campos</strong>
         <p>Software Engineer · MSc in Computer Science</p>
-        <p>
-          I work mainly with software and web applications, with background in
-          data and a bit of machine learning.
-        </p>
+        <p class="interests">Data, machine learning, and game development.</p>
         <p>Based in São Paulo.</p>
       </div>
     </section>
@@ -36,6 +32,27 @@ import "../styles/globals.css";
   html,
   body {
     margin: 0;
+  }
+
+  /* Snap stops: hero (top) -> intro card -> projects. mandatory means a
+     fast scroll lands on the next stop instead of skipping past the card. */
+  html {
+    scroll-snap-type: y mandatory;
+  }
+  #snap-top {
+    position: absolute;
+    top: 0;
+    height: 1px;
+    scroll-snap-align: start;
+  }
+  #content .block {
+    scroll-snap-align: start;
+    scroll-margin-top: 96px; /* card sits under the nav, clear of the map marker */
+    scroll-snap-stop: always; /* a fast fling must stop here, not skip past */
+  }
+  #content .projects {
+    scroll-snap-align: start;
+    scroll-margin-top: 96px; /* clear the docked 64px nav */
   }
 
   #map-bg {
@@ -62,7 +79,6 @@ import "../styles/globals.css";
       rgba(14, 15, 19, 0.55) 100%
     );
   }
-
 
   /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
      fall through to the map in the gaps; cards re-enable themselves.
@@ -118,6 +134,14 @@ import "../styles/globals.css";
   .card.project {
     display: grid;
     gap: 6px;
+  }
+  .card .interests {
+    margin: 1rem 0;
+    padding: 0.55rem 0;
+    border-top: 0.5px solid var(--cool);
+    border-bottom: 0.5px solid var(--warm);
+    font-family: "JetBrains Mono", monospace;
+    font-weight: 400;
   }
   .card .when,
   .card .tags {
