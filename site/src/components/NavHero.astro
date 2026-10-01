@@ -162,6 +162,48 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     gsap.to(arrow, { opacity: docked ? 0 : 1, duration: 0.3 });
   }
 
+  // ── ?debug HUD ──────────────────────────────────────────────────────────────
+  // Open the site with ?debug to see what the scroll controller is doing.
+  const DEBUG = new URLSearchParams(location.search).has("debug");
+  let hud: HTMLElement | null = null;
+  const hudLines: string[] = [];
+  let hudState = "";
+  function dbg(msg?: string) {
+    if (!DEBUG) return;
+    if (!hud) {
+      hud = document.createElement("pre");
+      hud.style.cssText =
+        "position:fixed;left:8px;bottom:8px;z-index:9999;margin:0;padding:6px 8px;" +
+        "background:rgba(0,0,0,.85);color:#7CFC9A;font:11px/1.35 monospace;" +
+        "pointer-events:none;max-width:92vw;white-space:pre-wrap";
+      document.body.appendChild(hud);
+    }
+    if (msg) {
+      hudLines.push(msg);
+      if (hudLines.length > 9) hudLines.shift();
+    }
+    hud.textContent = hudState + "\n" + hudLines.join("\n");
+  }
+  // frame-time monitor while a move is animating
+  let frames: number[] = [];
+  function watchFrames(label: string) {
+    if (!DEBUG) return;
+    frames = [];
+    let last = performance.now();
+    const t0 = last;
+    const tick = (now: number) => {
+      frames.push(now - last);
+      last = now;
+      if (animating) requestAnimationFrame(tick);
+      else {
+        const worst = Math.max(...frames);
+        const fps = Math.round(frames.length / ((now - t0) / 1000));
+        dbg(`${label}: ${fps}fps, worst frame ${Math.round(worst)}ms`);
+      }
+    };
+    requestAnimationFrame(tick);
+  }
+
   // ── Page states ───────────────────────────────────────────────────────────
   // 0 hero            full-screen NavHero
   // 1 intro           docked nav, globe view + São Paulo marker + intro card
@@ -197,24 +239,36 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     );
   }
 
+  let moveId = 0;
   function go(i: number) {
     i = Math.max(0, Math.min(2, i));
     if (i === idx || animating) return;
+    dbg(`go ${idx}->${i}`);
+    const target = stops()[i]; // compute before locking so a failure can't leave us locked
     idx = i;
+    disarm();
     applyState(i);
     animating = true;
+    watchFrames(`move to ${i}`);
     docEl.style.scrollSnapType = "none"; // let the tween drive, not the snapper
+    const id = ++moveId;
     const o = { y: window.scrollY };
-    gsap.to(o, {
-      y: stops()[i],
-      duration: reduceMotion.matches ? 0 : 0.9,
+    const finish = () => {
+      if (id !== moveId || !animating) return;
+      tween.kill();
+      window.scrollTo(0, target); // always end exactly on the stop
+      animating = false;
+      docEl.style.scrollSnapType = idx === 2 ? "none" : "";
+      dbg();
+    };
+    const tween = gsap.to(o, {
+      y: target,
+      duration: reduceMotion.matches ? 0 : 0.8,
       ease: "power3.inOut",
       onUpdate: () => window.scrollTo(0, o.y),
-      onComplete: () => {
-        animating = false;
-        docEl.style.scrollSnapType = idx === 2 ? "none" : "";
-      },
+      onComplete: finish,
     });
+    window.setTimeout(finish, 2000); // watchdog: never stay locked
   }
 
   arrow.addEventListener("click", () => go(1));
@@ -225,23 +279,58 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   const nativeZone = (dir: number) =>
     idx === 2 && (dir > 0 || window.scrollY > stops()[2] + 2);
 
-  let lastT = 0;
-  let lastAbs = 0;
+  // Wheel intent. A trackpad flick keeps firing events (momentum) long after the
+  // fingers lift, so "did a scroll event arrive" is not enough. Instead:
+  //  - sum the same-direction scrolling of the last 100ms;
+  //  - after a move the detector is disarmed; it re-arms once that sum falls to
+  //    "at rest" (momentum died) or surges well above its recent low (a new flick);
+  //  - an armed detector moves one state when the sum reaches TRIGGER, however
+  //    slowly the fingers got there.
+  const TRIGGER = 50; // px in the last 100ms that counts as intent...
+  const TRIGGER_SLOW = 90; // ...or this many px in the last 250ms (slow swipes)
+  const QUIET = 25; // below this (per 100ms) the trackpad is considered at rest
+  const WINDOW = 100; // ms
+  const WINDOW_SLOW = 250; // ms
+  let samples: { t: number; d: number }[] = [];
+  let armed = false;
+  let floor = Infinity; // lowest recent sum seen while disarmed
+  function disarm() {
+    armed = false;
+    floor = Infinity;
+  }
+
   window.addEventListener(
     "wheel",
     (e) => {
       if (e.ctrlKey || Math.abs(e.deltaY) < 1) return; // pinch-zoom / horizontal
       const dir = e.deltaY > 0 ? 1 : -1;
-      const abs = Math.abs(e.deltaY);
-      // trackpad momentum keeps firing after the fingers lift: only a pause or
-      // a clear re-acceleration counts as a new gesture
       const now = performance.now();
-      const fresh = now - lastT > 150 || abs > lastAbs * 1.8 + 8;
-      lastT = now;
-      lastAbs = abs;
-      if (nativeZone(dir)) return;
+      samples.push({ t: now, d: e.deltaY });
+      samples = samples.filter((x) => now - x.t <= WINDOW_SLOW);
+      const within = (ms: number) =>
+        samples.reduce(
+          (a, x) => (x.d * dir > 0 && now - x.t <= ms ? a + x.d * dir : a),
+          0,
+        );
+      const sum = within(WINDOW);
+      const sumSlow = within(WINDOW_SLOW);
+      hudState = `state ${idx}  y ${Math.round(window.scrollY)}  anim ${animating}  armed ${armed}`;
+
+      if (nativeZone(dir)) {
+        disarm(); // native scrolling in progress: require a fresh pause before moving
+        return dbg(`wheel ${dir > 0 ? "v" : "^"} sum ${Math.round(sum)}: native`);
+      }
       e.preventDefault();
-      if (!animating && fresh) go(idx + dir);
+      if (animating) return dbg(`sum ${Math.round(sum)}: DROPPED (animating)`);
+      if (!armed) {
+        floor = Math.min(floor, sum);
+        if (sum < QUIET || sum > floor * 2 + 30) armed = true;
+        else return dbg(`sum ${Math.round(sum)}: DROPPED (momentum, low ${Math.round(floor)})`);
+      }
+      if (sum >= TRIGGER || sumSlow >= TRIGGER_SLOW) {
+        samples = [];
+        go(idx + dir);
+      }
     },
     { passive: false },
   );

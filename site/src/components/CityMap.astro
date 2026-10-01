@@ -239,10 +239,10 @@ const sizeStyle = fill
       center,
       focusOffset: offset,
       data: {
-        water: "/data/sp-water-smooth.geojson",
-        green: "/data/sp-green-smooth.geojson",
-        streets: "/data/sp-streets.geojson",
-        highlight: "/data/sp-highlight-smooth.geojson",
+        water: "/data/sp-water-smooth.json",
+        green: "/data/sp-green-smooth.json",
+        streets: "/data/sp-streets.json",
+        highlight: "/data/sp-highlight-smooth.json",
       },
     },
   ];
@@ -327,9 +327,11 @@ const sizeStyle = fill
       .attr("d", path(tzBand(utcOffset)) as any);
   }
 
+  let drawnCity = "";
   function drawCity(city: (typeof CITIES)[number]) {
     const data = dataCache.get(city.name);
-    if (!data) return;
+    if (!data || drawnCity === city.name) return;
+    drawnCity = city.name;
     [gWater, gParks, gStreets, gHi].forEach((g) =>
       g.selectAll("path").remove(),
     );
@@ -467,6 +469,19 @@ const sizeStyle = fill
     toggle();
   });
   window.addEventListener("citymap:toggle", toggle);
+  // The city detail is ~16 MB of GeoJSON. Fetch and draw it while the browser is
+  // idle so entering the projects state never waits on the network or on
+  // building the SVG paths.
+  const warmCity = async () => {
+    await loadDetail(activeCity);
+    drawCity(activeCity);
+    applyTransform(currentTransform); // keep the (hidden) detail layers at lod opacity
+  };
+  if ("requestIdleCallback" in window) {
+    requestIdleCallback(() => warmCity(), { timeout: 3000 });
+  } else {
+    setTimeout(warmCity, 1500);
+  }
   // idempotent variant for the page's scroll state machine
   window.addEventListener("citymap:set", (e) => {
     const want = (e as CustomEvent<"globe" | "city">).detail;

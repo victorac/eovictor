@@ -115,7 +115,7 @@
   Promise.all([
     d3.json("/data/sp-water.geojson"),
     d3.json("/data/sp-parks.geojson"),
-    d3.json("/data/sp-streets.geojson"),
+    d3.json("/data/sp-streets.json"),
     d3.json("/data/sp-highlight.geojson"),
   ]).then(([water, parks, streets, hi]) => {
     gWater
