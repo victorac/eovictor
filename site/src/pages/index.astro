@@ -12,7 +12,6 @@ import "../styles/globals.css";
   <div id="map-dim"></div>
 
   <NavHero />
-  <div id="snap-top"></div>
 
   <main id="content">
     <section class="block">
@@ -34,21 +33,8 @@ import "../styles/globals.css";
     margin: 0;
   }
 
-  /* Touch-only helper for the hero: top <-> intro card, and the card can't be
-     skipped. NavHero turns snapping off once the page state is reached. */
   html {
-    scroll-snap-type: y mandatory;
-  }
-  #snap-top {
-    position: absolute;
-    top: 0;
-    height: 1px;
-    scroll-snap-align: start;
-  }
-  #content .block {
-    scroll-snap-align: start;
-    scroll-margin-top: 96px; /* card sits under the nav, clear of the map marker */
-    scroll-snap-stop: always; /* a fast fling must stop here, not skip past */
+    overscroll-behavior-y: none; /* no rubber-band bounce at the top / bottom */
   }
 
   #map-bg {
@@ -78,14 +64,15 @@ import "../styles/globals.css";
 
   /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
      fall through to the map in the gaps; cards re-enable themselves.
-     padding-top:100vh reserves the first screen for the hero/map. */
+     padding-top clears the docked nav; the hero is a fixed curtain, not part of
+     the scroll. */
   #content {
     position: relative;
     z-index: 5;
     pointer-events: none;
     width: 100%;
     max-width: 1200px;
-    padding: 100vh 24px 40vh;
+    padding: 64px 24px 40vh; /* + body padding (32px) clears the docked 64px nav */
     display: flex;
     flex-direction: column;
   }
