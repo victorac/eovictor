@@ -72,8 +72,15 @@ def set_github_vars(github_repo: str, variables: dict[str, str]):
 @click.command()
 @click.argument("name")
 @click.option("--backend", is_flag=True, help="Include a FastAPI backend")
-def new(name: str, backend: bool):
+@click.option(
+    "--godot",
+    is_flag=True,
+    help="Static Godot web export: <name>/ is synced to S3 as-is (no npm build)",
+)
+def new(name: str, backend: bool, godot: bool):
     """Create a new app at <name>.eovictor.com"""
+    if godot and backend:
+        raise click.UsageError("--godot and --backend cannot be combined")
     if name in db:
         click.echo(f"App {name} already exists")
         return
@@ -83,7 +90,9 @@ def new(name: str, backend: bool):
     # GITHUB ACTIONS
     click.echo(f"\n----\nWriting github action file")
     gh_var_name = re.sub(r"[^a-zA-Z0-9_]", "", name)
-    gh_deploy_action_template = env.get_template("deploy.yml.j2")
+    gh_deploy_action_template = env.get_template(
+        "deploy-godot.yml.j2" if godot else "deploy.yml.j2"
+    )
     gh_deploy_action_rendered = gh_deploy_action_template.render(
         name=name, backend=backend, gh_var_name=gh_var_name
     )
@@ -101,6 +110,8 @@ def new(name: str, backend: bool):
         f.write(tf_app_rendered)
 
     db[name] = {"backend": backend}
+    if godot:
+        db[name]["godot"] = True
     if backend:
         db[name]["port"] = port
 
@@ -160,3 +171,8 @@ def new(name: str, backend: bool):
         raise e
 
     save_db()
+    if godot:
+        click.echo(
+            f"\nDone. Export your Godot project (Web) as index.html into {name}/ "
+            f"and push to main to deploy to https://{name}.eovictor.com"
+        )

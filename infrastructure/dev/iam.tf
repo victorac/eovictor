@@ -10,5 +10,6 @@ module "iam" {
     module.stonks.distribution_arn,
     module.site.distribution_arn,
     module.dungeon-builder.distribution_arn,
+    module.manage-my-dungeon.distribution_arn,
   ]
 }
