@@ -34,8 +34,8 @@ import "../styles/globals.css";
     margin: 0;
   }
 
-  /* Snap stops: hero (top) -> intro card -> projects. mandatory means a
-     fast scroll lands on the next stop instead of skipping past the card. */
+  /* Touch-only helper for the hero: top <-> intro card, and the card can't be
+     skipped. NavHero turns snapping off once the page state is reached. */
   html {
     scroll-snap-type: y mandatory;
   }
@@ -49,10 +49,6 @@ import "../styles/globals.css";
     scroll-snap-align: start;
     scroll-margin-top: 96px; /* card sits under the nav, clear of the map marker */
     scroll-snap-stop: always; /* a fast fling must stop here, not skip past */
-  }
-  #content .projects {
-    scroll-snap-align: start;
-    scroll-margin-top: 96px; /* clear the docked 64px nav */
   }
 
   #map-bg {

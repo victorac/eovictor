@@ -205,52 +205,74 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
   }
 
   // ── Page states ───────────────────────────────────────────────────────────
-  // 0 hero            full-screen NavHero
-  // 1 intro           docked nav, globe view + São Paulo marker + intro card
-  // 2 projects        docked nav, zoomed-in city view + project cards
-  // Each state owns one scroll stop. Wheel / keys / the arrow move exactly one
-  // state per gesture; this is the only place that decides what a state looks
-  // like. (CSS scroll-snap stays as the native fallback for touch.)
+  // 0 hero   full-screen NavHero; wheel / keys / the arrow move to the page
+  // 1 page   docked nav, intro card + projects, plain native scrolling. The
+  //          map zooms from the globe to the city as the projects come into view.
+  // Only the hero <-> page move is hijacked: it lands exactly on the intro card
+  // (so it can't be scrolled past), and scrolling up from the card returns to the
+  // hero. Everything else on the page is the browser's own scrolling.
   const NAV_CLEAR = 96;
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const docEl = document.documentElement;
   let idx = 0;
   let animating = false;
 
-  function stops(): number[] {
-    const top = (sel: string) =>
-      (document.querySelector(sel) as HTMLElement).getBoundingClientRect().top +
-      window.scrollY;
-    const max = docEl.scrollHeight - window.innerHeight;
-    return [
+  const el = (sel: string) => document.querySelector(sel) as HTMLElement;
+  // scroll position where the intro card sits just under the docked nav
+  const introStop = () =>
+    Math.max(
       0,
-      Math.min(top("#content .block") - NAV_CLEAR, max),
-      Math.min(top("#content .projects") - NAV_CLEAR, max),
-    ];
+      Math.min(
+        el("#content .block").getBoundingClientRect().top +
+          window.scrollY -
+          NAV_CLEAR,
+        docEl.scrollHeight - window.innerHeight,
+      ),
+    );
+  // on the page, at the card: the point where "up" means "back to the hero"
+  const atTop = () => idx === 1 && window.scrollY <= introStop() + 2;
+
+  // CSS scroll-snap only serves touch in the hero (top <-> card, can't skip the
+  // card); on the page scrolling is free.
+  const snapType = () => (idx === 1 || animating ? "none" : "");
+
+  // globe <-> city follows how far the projects have risen into view; the gap
+  // between the two thresholds stops it flickering at the boundary.
+  let mapRaf = 0;
+  function updateMap() {
+    mapRaf = 0;
+    let want: "globe" | "city" | null = "globe";
+    if (idx === 1) {
+      const top = el("#content .projects").getBoundingClientRect().top;
+      const vh = window.innerHeight;
+      want = top < vh * 0.55 ? "city" : top > vh * 0.75 ? "globe" : null;
+    }
+    if (want) window.dispatchEvent(new CustomEvent("citymap:set", { detail: want }));
   }
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!mapRaf) mapRaf = requestAnimationFrame(updateMap);
+    },
+    { passive: true },
+  );
 
   function applyState(i: number) {
     setDocked(i >= 1);
-    // projects state scrolls freely to the very bottom; snapping there would
-    // pull the page back up to the projects' top edge
-    docEl.style.scrollSnapType = i === 2 ? "none" : "";
-    window.dispatchEvent(
-      new CustomEvent("citymap:set", { detail: i === 2 ? "city" : "globe" }),
-    );
+    docEl.style.scrollSnapType = snapType();
+    updateMap();
   }
 
   let moveId = 0;
   function go(i: number) {
-    i = Math.max(0, Math.min(2, i));
     if (i === idx || animating) return;
     dbg(`go ${idx}->${i}`);
-    const target = stops()[i]; // compute before locking so a failure can't leave us locked
+    const target = i === 1 ? introStop() : 0; // compute before locking
     idx = i;
     disarm();
-    applyState(i);
     animating = true;
+    applyState(i);
     watchFrames(`move to ${i}`);
-    docEl.style.scrollSnapType = "none"; // let the tween drive, not the snapper
     const id = ++moveId;
     const o = { y: window.scrollY };
     const finish = () => {
@@ -258,7 +280,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
       tween.kill();
       window.scrollTo(0, target); // always end exactly on the stop
       animating = false;
-      docEl.style.scrollSnapType = idx === 2 ? "none" : "";
+      docEl.style.scrollSnapType = snapType();
       dbg();
     };
     const tween = gsap.to(o, {
@@ -273,19 +295,13 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
 
   arrow.addEventListener("click", () => go(1));
 
-  // In the projects state the page may be taller than the screen: scrolling
-  // down is native there, and scrolling up only leaves the state once the
-  // top of the projects has been reached.
-  const nativeZone = (dir: number) =>
-    idx === 2 && (dir > 0 || window.scrollY > stops()[2] + 2);
-
   // Wheel intent. A trackpad flick keeps firing events (momentum) long after the
   // fingers lift, so "did a scroll event arrive" is not enough. Instead:
   //  - sum the same-direction scrolling of the last 100ms;
-  //  - after a move the detector is disarmed; it re-arms once that sum falls to
-  //    "at rest" (momentum died) or surges well above its recent low (a new flick);
-  //  - an armed detector moves one state when the sum reaches TRIGGER, however
-  //    slowly the fingers got there.
+  //  - after a move (or native scrolling) the detector is disarmed; it re-arms
+  //    once that sum falls to "at rest" or surges well above its recent low;
+  //  - an armed detector moves when the sum reaches TRIGGER, however slowly the
+  //    fingers got there.
   const TRIGGER = 50; // px in the last 100ms that counts as intent...
   const TRIGGER_SLOW = 90; // ...or this many px in the last 250ms (slow swipes)
   const QUIET = 25; // below this (per 100ms) the trackpad is considered at rest
@@ -316,12 +332,14 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
       const sumSlow = within(WINDOW_SLOW);
       hudState = `state ${idx}  y ${Math.round(window.scrollY)}  anim ${animating}  armed ${armed}`;
 
-      if (nativeZone(dir)) {
-        disarm(); // native scrolling in progress: require a fresh pause before moving
+      // the page scrolls natively, except "up" at the card, which means "hero"
+      if (idx === 1 && !(dir < 0 && atTop())) {
+        disarm(); // native scrolling: require a fresh pause before a hero move
         return dbg(`wheel ${dir > 0 ? "v" : "^"} sum ${Math.round(sum)}: native`);
       }
       e.preventDefault();
       if (animating) return dbg(`sum ${Math.round(sum)}: DROPPED (animating)`);
+      if (idx === 0 && dir < 0) return; // nothing above the hero
       if (!armed) {
         floor = Math.min(floor, sum);
         if (sum < QUIET || sum > floor * 2 + 30) armed = true;
@@ -329,7 +347,7 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
       }
       if (sum >= TRIGGER || sumSlow >= TRIGGER_SLOW) {
         samples = [];
-        go(idx + dir);
+        go(dir > 0 ? 1 : 0);
       }
     },
     { passive: false },
@@ -342,28 +360,46 @@ import ShiftingPhrases from "./ShiftingPhrases.astro";
     const down = ["ArrowDown", "PageDown", " "].includes(e.key) && !e.shiftKey;
     const up = ["ArrowUp", "PageUp"].includes(e.key) || (e.key === " " && e.shiftKey);
     if (!down && !up) return;
-    const dir = down ? 1 : -1;
-    if (nativeZone(dir)) return;
+    if (idx === 1 && !(up && atTop())) return; // native
     e.preventDefault();
-    go(idx + dir);
+    go(down ? 1 : 0);
   });
 
-  // Native scrolling (touch, scrollbar drag, restored scroll position): once it
-  // settles, adopt whichever state's stop is nearest.
+  // Touch has no wheel events: native scrolling does the work. In the hero the
+  // CSS snap carries the finger to the card; back at the card, a downward drag
+  // returns to the hero.
+  let touchY = 0;
+  window.addEventListener(
+    "touchstart",
+    (e) => {
+      touchY = e.touches[0].clientY;
+    },
+    { passive: true },
+  );
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (atTop() && !animating && e.touches[0].clientY - touchY > 40) go(0);
+    },
+    { passive: true },
+  );
+
+  // Native scrolling (touch snap, scrollbar drag, restored scroll position):
+  // once it settles, adopt the state it landed in, and keep the page from being
+  // scrolled up into the empty space above the card.
   let settle = 0;
   window.addEventListener(
     "scroll",
     () => {
       if (animating) return;
+      if (idx === 1 && window.scrollY < introStop()) {
+        window.scrollTo(0, introStop()); // the wall above the card
+      }
       clearTimeout(settle);
       settle = window.setTimeout(() => {
-        const s = stops();
-        const y = window.scrollY;
-        const next = s.reduce(
-          (best, v, i) => (Math.abs(v - y) < Math.abs(s[best] - y) ? i : best),
-          0,
-        );
-        if (next !== idx) {
+        const half = introStop() / 2;
+        const next = window.scrollY > half ? 1 : 0;
+        if (next !== idx && !animating) {
           idx = next;
           applyState(next);
         }
