@@ -1,0 +1,763 @@
+---
+// The cards are built in the browser (see the script): first from the bundled
+// fallback entries, then from the Google Sheet once it has loaded.
+---
+
+<!-- A screen-sized board. Cards flow down a column, then wrap to the top of the
+     next one (newest top-left). Cards that don't fit go on further pages; the
+     board never scrolls, it flips between pages. -->
+<section class="feed" aria-label="What I'm working on">
+  <div class="board">
+    <div class="feed__cols"></div>
+    <p class="feed__empty" hidden>Nothing matches those tags.</p>
+  </div>
+  <nav class="feed__pager" aria-label="Pages" hidden></nav>
+</section>
+
+<!-- global because the cards are created from script, so Astro's scoped styles
+     wouldn't reach them; everything is namespaced under .feed -->
+<style is:global>
+  .feed {
+    position: fixed;
+    inset: 68px 20px 40px;
+    z-index: 7; /* above the map's city clock (6) */
+    pointer-events: none;
+  }
+  .feed .board {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  /* fixed-height columns; whole pages of columns are slid into view */
+  .feed .feed__cols {
+    position: relative;
+    height: 100%;
+    column-width: 250px;
+    column-gap: 16px;
+    column-fill: auto;
+    will-change: transform;
+  }
+
+  .feed .post {
+    --tint: var(--ink);
+    break-inside: avoid;
+    margin: 0 0 10px;
+    overflow: hidden;
+    pointer-events: auto;
+    background: rgba(20, 21, 26, 0.74);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(74, 77, 87, 0.4);
+    border-top: 2px solid var(--tint);
+    border-radius: 8px;
+    color: var(--ink);
+    font-family: "Roboto", sans-serif;
+    transition: border-color 0.18s ease;
+  }
+  .feed .post:hover,
+  .feed .post:focus-within {
+    border-color: var(--tint);
+  }
+
+  .feed .post__head {
+    all: unset;
+    box-sizing: border-box;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    padding: 8px 28px 9px 11px;
+    cursor: pointer;
+  }
+  .feed .post__head:focus-visible {
+    outline: 2px solid var(--tint);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+
+  .feed .post__meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.7rem;
+    color: var(--dim);
+  }
+  .feed .post__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .feed .post__status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dim);
+  }
+  .feed .post__status--in-progress {
+    color: var(--ink);
+  }
+  .feed .post__status--in-progress::before {
+    background: var(--hot);
+    animation: feed-pulse 1.8s ease-in-out infinite;
+  }
+  .feed .post__status--done::before {
+    background: var(--cool);
+  }
+
+  .feed .post__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .feed .post__sub {
+    font-size: 0.74rem;
+    color: var(--dim);
+  }
+  .feed .post__summary {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: rgba(232, 230, 223, 0.82);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .feed .post.is-open .post__summary {
+    -webkit-line-clamp: unset;
+    line-clamp: unset;
+    display: block;
+  }
+
+  /* progress: a bar (books, anything with a percentage) or pips (a checklist) */
+  .feed .progress {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 3px;
+    font-size: 0.7rem;
+    color: rgba(232, 230, 223, 0.75);
+  }
+  .feed .bar {
+    flex: 1;
+    height: 5px;
+    border-radius: 3px;
+    background: rgba(74, 77, 87, 0.5);
+    overflow: hidden;
+  }
+  .feed .bar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--tint);
+  }
+  .feed .pips {
+    flex: 1;
+    display: flex;
+    gap: 3px;
+  }
+  .feed .pips i {
+    flex: 1;
+    height: 5px;
+    border-radius: 2px;
+    background: rgba(74, 77, 87, 0.5);
+  }
+  .feed .pips i.on {
+    background: var(--tint);
+  }
+  .feed .progress__label {
+    font-family: "JetBrains Mono", monospace;
+    white-space: nowrap;
+  }
+
+  /* card kinds */
+  .feed .post--book {
+    border-top-width: 1px;
+    border-left: 4px solid var(--tint);
+  }
+  .feed .post--book .post__title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1rem;
+  }
+  .feed .post--book .post__sub {
+    font-style: italic;
+  }
+  .feed .post--language .post__title {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.92rem;
+  }
+  .feed .post--language .post__title::before {
+    content: "</> ";
+    color: var(--tint);
+  }
+
+  .feed .post__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .feed .tag {
+    font-size: 0.66rem;
+    line-height: 1.5;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(74, 77, 87, 0.6);
+    color: rgba(232, 230, 223, 0.7);
+  }
+  .feed .tag--area {
+    color: var(--tint);
+    border-color: color-mix(in srgb, var(--tint) 45%, transparent);
+  }
+
+  .feed .post__chev {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    font: 400 1.1rem/1 "JetBrains Mono", monospace;
+    color: var(--dim);
+    transition: transform 0.25s ease;
+  }
+  .feed .post.is-open .post__chev {
+    transform: rotate(45deg);
+    color: var(--tint);
+  }
+
+  .feed .post__body {
+    max-height: 32vh; /* an expanded card must never outgrow its column */
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding: 0 11px 10px;
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  .feed .post__body p {
+    margin: 0 0 0.6em;
+  }
+  .feed .post__body img {
+    display: block;
+    width: 100%;
+    border-radius: 5px;
+    margin-bottom: 0.6em;
+  }
+  .feed .checklist {
+    list-style: none;
+    margin: 0 0 0.6em;
+    padding: 0;
+  }
+  .feed .checklist li::before {
+    content: "○";
+    display: inline-block;
+    width: 1.3em;
+    color: var(--dim);
+  }
+  .feed .checklist li.done {
+    color: rgba(232, 230, 223, 0.6);
+    text-decoration: line-through;
+  }
+  .feed .checklist li.done::before {
+    content: "✓";
+    color: var(--tint);
+  }
+  .feed .post__links a {
+    color: var(--tint);
+    margin-right: 12px;
+    text-decoration: none;
+  }
+  .feed .post__links a:hover {
+    text-decoration: underline;
+  }
+  .feed .post__none {
+    color: var(--dim);
+  }
+
+  .feed .feed__empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    color: var(--ink);
+    font-family: "Roboto", sans-serif;
+  }
+  .feed .feed__empty[hidden] {
+    display: none;
+  }
+
+  .feed .feed__pager {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -28px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+  .feed .feed__pager[hidden] {
+    display: none;
+  }
+  .feed .pager-dot {
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid var(--dim);
+    background: none;
+    cursor: pointer;
+  }
+  .feed .pager-dot[aria-current="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+  }
+
+  @keyframes feed-pulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .feed .post,
+    .feed .post__chev {
+      transition: none;
+    }
+    .feed .post__status--in-progress::before {
+      animation: none;
+    }
+  }
+</style>
+
+<script>
+  import { gsap } from "gsap";
+  import { Flip } from "gsap/Flip";
+  import { fallbackFeed, SHEET_URL } from "../content/feed";
+  import {
+    areaColor,
+    loadSheet,
+    metaOf,
+    sortFeed,
+    type FeedEntry,
+    type FeedMeta,
+  } from "../lib/feed";
+  gsap.registerPlugin(Flip);
+
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const root = document.querySelector<HTMLElement>(".feed")!;
+  const board = root.querySelector<HTMLElement>(".board")!;
+  const cols = root.querySelector<HTMLElement>(".feed__cols")!;
+  const empty = root.querySelector<HTMLElement>(".feed__empty")!;
+  const pager = root.querySelector<HTMLElement>(".feed__pager")!;
+  let posts: HTMLElement[] = [];
+  const shown = () => posts.filter((p) => !p.hidden);
+
+  // ── building the cards ────────────────────────────────────────────────────
+  // Everything from the data goes in through textContent / setAttribute, never as HTML.
+  const h = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    cls = "",
+    text?: string,
+  ) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  };
+
+  const STATUS_LABEL: Record<FeedEntry["kind"], Record<FeedEntry["status"], string>> = {
+    project: { "in-progress": "In progress", done: "Shipped", paused: "Paused" },
+    book: { "in-progress": "Reading", done: "Finished", paused: "On hold" },
+    language: { "in-progress": "Learning", done: "Learned", paused: "Paused" },
+  };
+
+  const thisYear = new Date().getFullYear();
+  const fmtDate = (iso: string) => {
+    const d = new Date(iso + "T00:00:00");
+    return d.toLocaleDateString("en", {
+      month: "short",
+      day: "numeric",
+      ...(d.getFullYear() !== thisYear && { year: "numeric" }),
+    });
+  };
+
+  function progressEl(e: FeedEntry) {
+    if (e.checklist.length) {
+      const done = e.checklist.filter((c) => c.done).length;
+      const wrap = h("span", "progress");
+      const pips = h("span", "pips");
+      pips.setAttribute("role", "img");
+      pips.setAttribute("aria-label", `${done} of ${e.checklist.length} done`);
+      e.checklist.forEach((c) => pips.append(h("i", c.done ? "on" : "")));
+      wrap.append(pips, h("span", "progress__label", `${done}/${e.checklist.length}`));
+      return wrap;
+    }
+    if (e.progress !== null) {
+      const pct = Math.round(e.progress);
+      const wrap = h("span", "progress");
+      const bar = h("span", "bar");
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuenow", String(pct));
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      const fill = h("i");
+      fill.style.width = `${pct}%`;
+      bar.append(fill);
+      wrap.append(
+        bar,
+        h("span", "progress__label", e.progressLabel ? `${e.progressLabel} · ${pct}%` : `${pct}%`),
+      );
+      return wrap;
+    }
+    return null;
+  }
+
+  function buildPost(e: FeedEntry, i: number) {
+    const post = h("article", `post post--${e.kind}`);
+    post.dataset.area = e.area.id;
+    post.dataset.project = e.project;
+    post.style.setProperty("--tint", areaColor(e.area.id));
+
+    const head = h("button", "post__head");
+    head.setAttribute("aria-expanded", "false");
+    head.setAttribute("aria-controls", `post-${i}`);
+
+    const meta = h("span", "post__meta");
+    meta.append(h("span", `post__status post__status--${e.status}`, STATUS_LABEL[e.kind][e.status]));
+    if (e.date) {
+      const t = h("time", "", fmtDate(e.date));
+      t.dateTime = e.date;
+      meta.append(t);
+    }
+    head.append(meta, h("span", "post__title", e.title));
+    if (e.subtitle) head.append(h("span", "post__sub", e.subtitle));
+    if (e.summary) head.append(h("span", "post__summary", e.summary));
+    const prog = progressEl(e);
+    if (prog) head.append(prog);
+
+    const tags = h("span", "post__tags");
+    if (e.project) tags.append(h("span", "tag tag--project", e.project));
+    tags.append(h("span", "tag tag--area", e.area.label));
+    const chev = h("span", "post__chev", "+");
+    chev.setAttribute("aria-hidden", "true");
+    head.append(tags, chev);
+
+    const body = h("div", "post__body");
+    body.id = `post-${i}`;
+    body.hidden = true;
+    if (e.image) {
+      const img = h("img");
+      img.src = e.image.src;
+      img.alt = e.image.alt;
+      img.loading = "lazy";
+      body.append(img);
+    }
+    e.details.forEach((p) => body.append(h("p", "", p)));
+    if (e.checklist.length) {
+      const ul = h("ul", "checklist");
+      e.checklist.forEach((c) => ul.append(h("li", c.done ? "done" : "", c.text)));
+      body.append(ul);
+    }
+    if (e.link) {
+      const p = h("p", "post__links");
+      const a = h("a", "", `${e.link.label} ↗`);
+      a.href = e.link.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      p.append(a);
+      body.append(p);
+    }
+    if (!body.children.length) body.append(h("p", "post__none", "Nothing more to say yet."));
+
+    post.append(head, body);
+    return post;
+  }
+
+  // ── tag filter state (set from the toolbar): OR within a group, AND across ─
+  type Filter = { areas: string[]; projects: string[] };
+  let filter: Filter = { areas: [], projects: [] };
+  const keep = (p: HTMLElement) =>
+    (!filter.areas.length || filter.areas.includes(p.dataset.area!)) &&
+    (!filter.projects.length || filter.projects.includes(p.dataset.project!));
+
+  let current = "";
+  function render(entries: FeedEntry[]) {
+    const key = JSON.stringify(entries);
+    if (key === current) return;
+    current = key;
+
+    posts = entries.map(buildPost);
+    posts.forEach((p) => (p.hidden = !keep(p)));
+    cols.replaceChildren(...posts);
+    empty.hidden = shown().length > 0 || posts.length === 0;
+
+    const meta = metaOf(entries);
+    (window as unknown as { __feedMeta: FeedMeta }).__feedMeta = meta;
+    window.dispatchEvent(new CustomEvent("feed:meta", { detail: meta }));
+    settle(undefined, true);
+  }
+
+  // ── paging ────────────────────────────────────────────────────────────────
+  // N columns fit the board exactly, so one page is board width + one gap.
+  // A card's page follows from how far right its column sits.
+  const GAP = 16;
+  let page = 0;
+  let pages = 1;
+  let step = 1;
+
+  const pageOf = (p: HTMLElement) => Math.floor((p.offsetLeft + 2) / step);
+
+  function measure() {
+    step = board.clientWidth + GAP;
+    const vis = shown();
+    pages = vis.length ? pageOf(vis[vis.length - 1]) + 1 : 1;
+  }
+
+  function renderPager() {
+    pager.hidden = pages <= 1;
+    pager.replaceChildren(
+      ...Array.from({ length: pages }, (_, i) => {
+        const b = h("button", "pager-dot");
+        b.setAttribute("aria-label", `Page ${i + 1} of ${pages}`);
+        b.setAttribute("aria-current", String(i === page));
+        b.addEventListener("click", () => go(i));
+        return b;
+      }),
+    );
+  }
+
+  let tween: gsap.core.Tween | null = null;
+  function go(next: number, instant = false) {
+    page = Math.max(0, Math.min(pages - 1, next));
+    tween?.kill();
+    const x = -page * step;
+    if (instant || reduceMotion.matches) gsap.set(cols, { x });
+    else tween = gsap.to(cols, { x, duration: 0.6, ease: "power3.inOut" });
+    // cards on other pages must not take focus (focusing would scroll the board)
+    shown().forEach((p) => p.toggleAttribute("inert", pageOf(p) !== page));
+    renderPager();
+  }
+
+  // re-measure after any change; optionally follow a card (or return to page 1)
+  function settle(target?: HTMLElement | "first", instant = false) {
+    measure();
+    if (target === "first") go(0, instant);
+    else if (target && !target.hidden) go(pageOf(target), instant);
+    else go(page, instant);
+  }
+
+  const resizeObserver = new ResizeObserver(() => settle(undefined, true));
+  resizeObserver.observe(board);
+  document.fonts?.ready.then(() => settle(undefined, true));
+  board.addEventListener("scroll", () => (board.scrollLeft = 0)); // never scroll natively
+
+  const DUR = 0.45;
+  const EASE = "power3.inOut";
+
+  // Run `change` and slide every visible card from where it was to where it
+  // ended up (cards change column when the flow reflows). Position only: a card's
+  // size is never tweened, because in a column layout that would re-flow the
+  // cards below it on every frame. A card that changes size itself (expanding)
+  // is excluded: Flip would pin and ease its height, which moves everything
+  // below it on top of Flip's own offsets.
+  function reflow(
+    change: () => void,
+    after: () => void,
+    onEnter?: (els: Element[]) => void,
+    resized?: HTMLElement,
+  ) {
+    if (reduceMotion.matches) {
+      change();
+      return after();
+    }
+    const others = () => shown().filter((p) => p !== resized);
+    Flip.killFlipsOf(others());
+    const state = Flip.getState(others());
+    change();
+    Flip.from(state, {
+      duration: DUR,
+      ease: EASE,
+      simple: true, // x/y only
+      onEnter,
+      onComplete: after,
+    });
+  }
+
+  // expand / collapse; if the card gets pushed to another page, follow it
+  cols.addEventListener("click", (ev) => {
+    const head = (ev.target as HTMLElement).closest<HTMLElement>(".post__head");
+    if (!head) return;
+    const post = head.closest<HTMLElement>(".post")!;
+    const body = post.querySelector<HTMLElement>(".post__body")!;
+    const open = head.getAttribute("aria-expanded") !== "true";
+    const toggle = () => {
+      head.setAttribute("aria-expanded", String(open));
+      post.classList.toggle("is-open", open);
+      body.hidden = !open;
+    };
+
+    if (reduceMotion.matches) {
+      toggle();
+      return settle(post);
+    }
+
+    const run = () => {
+      gsap.killTweensOf([post, body]);
+      const before = post.offsetHeight;
+      reflow(toggle, () => settle(post), undefined, post);
+      if (open) {
+        // the card is already at its final size; the cards below slide down
+        // while a clip uncovers the new part at the same pace
+        const grown = post.offsetHeight - before;
+        gsap.fromTo(
+          post,
+          { clipPath: `inset(0px 0px ${grown}px 0px round 8px)` },
+          {
+            clipPath: "inset(0px 0px 0px 0px round 8px)",
+            duration: DUR,
+            ease: EASE,
+            clearProps: "clipPath",
+          },
+        );
+      }
+    };
+
+    if (open) run();
+    else {
+      // collapsing: fade the details out first, then close the gap
+      gsap.to(body, {
+        opacity: 0,
+        duration: 0.15,
+        onComplete: () => {
+          gsap.set(body, { clearProps: "opacity" });
+          run();
+        },
+      });
+    }
+  });
+
+  // ── tag filter events (from the toolbar) ──────────────────────────────────
+  let busy: gsap.core.Tween | null = null;
+
+  window.addEventListener("feed:filter", (ev) => {
+    filter = (ev as CustomEvent<Filter>).detail;
+
+    const leaving = shown().filter((p) => !keep(p));
+    const entering = posts.filter((p) => p.hidden && keep(p));
+    if (!leaving.length && !entering.length) return;
+
+    busy?.progress(1);
+    const apply = () => {
+      reflow(
+        () => {
+          leaving.forEach((p) => (p.hidden = true));
+          entering.forEach((p) => (p.hidden = false));
+          empty.hidden = shown().length > 0;
+        },
+        () => settle("first"),
+        (els) => gsap.fromTo(els, { opacity: 0 }, { opacity: 1, duration: 0.35 }),
+      );
+    };
+    if (leaving.length && !reduceMotion.matches) {
+      busy = gsap.to(leaving, {
+        opacity: 0,
+        duration: 0.2,
+        onComplete: () => {
+          gsap.set(leaving, { clearProps: "opacity" });
+          apply();
+        },
+      });
+    } else {
+      apply();
+    }
+  });
+
+  // ── flipping pages: wheel, keys, swipe ────────────────────────────────────
+  const scrollableBody = (t: EventTarget | null, dy: number) => {
+    const b = (t as HTMLElement | null)?.closest?.<HTMLElement>(".post__body");
+    if (!b || b.scrollHeight <= b.clientHeight) return false;
+    return dy > 0
+      ? b.scrollTop + b.clientHeight < b.scrollHeight - 1
+      : b.scrollTop > 0;
+  };
+
+  // A trackpad flick keeps firing for a while: one gesture = one page. While
+  // locked, events keep extending the lock until they stop (or a hard cap).
+  let lockUntil = 0;
+  let lockStart = 0;
+  let sum = 0;
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey) return;
+      const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (Math.abs(d) < 2) return;
+      if ((e.target as HTMLElement).closest?.(".tagfilter__panel")) return;
+      if (scrollableBody(e.target, d)) return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now < lockUntil) {
+        lockUntil = Math.min(now + 150, lockStart + 1500);
+        return;
+      }
+      sum = Math.sign(sum) === Math.sign(d) ? sum + d : d;
+      if (Math.abs(sum) < 40) return;
+      go(page + Math.sign(sum));
+      sum = 0;
+      lockStart = now;
+      lockUntil = now + 650;
+    },
+    { passive: false },
+  );
+
+  window.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.("input, textarea, select, [contenteditable], .tagfilter__panel"))
+      return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (["ArrowRight", "ArrowDown", "PageDown"].includes(e.key)) go(page + 1);
+    else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key)) go(page - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(pages - 1);
+    else return;
+    e.preventDefault();
+  });
+
+  let sx = 0;
+  let sy = 0;
+  window.addEventListener(
+    "touchstart",
+    (e) => {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+    },
+    { passive: true },
+  );
+  window.addEventListener(
+    "touchend",
+    (e) => {
+      const dx = sx - e.changedTouches[0].clientX;
+      const dy = sy - e.changedTouches[0].clientY;
+      const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      if (Math.abs(d) > 50) go(page + Math.sign(d));
+    },
+    { passive: true },
+  );
+
+  // ── go ────────────────────────────────────────────────────────────────────
+  render(fallbackFeed);
+
+  // `?sheet=<csv url>` previews a draft sheet while developing
+  const sheetUrl =
+    (import.meta.env.DEV && new URLSearchParams(location.search).get("sheet")) || SHEET_URL;
+  if (sheetUrl) {
+    loadSheet(sheetUrl)
+      .then((entries) => {
+        if (entries.length) render(sortFeed(entries));
+        else console.warn("feed: the sheet has no usable rows, keeping the built-in cards");
+      })
+      .catch((err) => console.warn("feed: couldn't load the sheet, keeping the built-in cards:", err));
+  }
+</script>

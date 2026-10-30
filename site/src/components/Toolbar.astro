@@ -1,0 +1,113 @@
+---
+import ShiftingPhrases from "./ShiftingPhrases.astro";
+import TagFilter from "./TagFilter.astro";
+---
+
+<header class="toolbar">
+  <div class="bar">
+    <ShiftingPhrases />
+    <TagFilter />
+    <div id="links">
+      <a href="https://linkedin.com/in/victordeac">
+        <img width="16" height="16" src="/InBug-White.png" alt="" />
+        <span>LinkedIn</span>
+      </a>
+      <a href="https://github.com/victorac">
+        <img
+          width="16"
+          height="16"
+          src="/GitHub_Invertocat_White_Clearspace.svg"
+          alt=""
+        />
+        <span>GitHub</span>
+      </a>
+      <button id="copy-email" aria-label="Copy email address">
+        <img width="16" height="16" src="/mail.svg" alt="" />
+        <span>hello@eovictor.com</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<style>
+  .toolbar {
+    position: fixed;
+    top: 12px;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 44px;
+    padding-right: 16px;
+    max-width: calc(100vw - 16px);
+    border-radius: 999px;
+    background: rgba(20, 21, 26, 0.78);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(74, 77, 87, 0.5);
+    pointer-events: auto;
+  }
+  .bar :global(.stage) {
+    flex: none;
+    max-width: none;
+    width: calc(22ch + 1.5rem);
+    font-size: 0.9rem;
+  }
+  #links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font:
+      400 14px "Roboto",
+      sans-serif;
+    color: var(--ink);
+  }
+  #links a,
+  #links button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    color: var(--ink);
+    font: inherit;
+    text-decoration: none;
+  }
+  #links span {
+    display: none;
+  }
+  @media (min-width: 768px) {
+    #links span {
+      display: inline;
+    }
+  }
+  @media (max-width: 480px) {
+    .bar {
+      gap: 8px;
+      padding-right: 12px;
+    }
+    #links {
+      gap: 10px;
+    }
+  }
+</style>
+
+<script>
+  document.getElementById("copy-email")!.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText("hello@eovictor.com");
+    } catch (err) {
+      console.error("Failed to copy: ", err);
+    }
+  });
+</script>

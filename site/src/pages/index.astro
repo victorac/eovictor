@@ -1,51 +1,42 @@
 ---
 import CityMap from "../components/CityMap.astro";
-import NavHero from "../components/NavHero.astro";
-import Projects from "../components/Projects.astro";
+import Feed from "../components/Feed.astro";
+import Toolbar from "../components/Toolbar.astro";
 import Layout from "../layouts/Layout.astro";
 import "../styles/globals.css";
 ---
 
-<Layout>
-  <!-- fixed map background -->
+<Layout pageTitle="Victor de Abreu Campos">
+  <!-- fixed map background; the feed board sits on top of it -->
   <div id="map-bg"><CityMap fill={true} focusOffset={[100, -100]} /></div>
   <div id="map-dim"></div>
 
-  <NavHero />
-
-  <main id="content">
-    <section class="block">
-      <div class="card">
-        <strong>Victor de Abreu Campos</strong>
-        <p>Software Engineer · MSc in Computer Science</p>
-        <p class="interests">Data, machine learning, and game development.</p>
-        <p>Based in São Paulo.</p>
-      </div>
-    </section>
-
-    <Projects />
-  </main>
+  <Toolbar />
+  <Feed />
 </Layout>
+
+<script>
+  // the map is just a backdrop: start zoomed in on the city
+  window.addEventListener("load", () =>
+    window.dispatchEvent(new CustomEvent("citymap:set", { detail: "city" })),
+  );
+</script>
 
 <style is:global>
   html,
   body {
     margin: 0;
+    height: 100%;
+    overflow: hidden; /* the page never scrolls; the feed flips between pages */
+    overscroll-behavior: none;
+  }
+  body {
+    display: block;
+    padding: 0;
+    min-height: 0;
   }
 
-  html {
-    overscroll-behavior-y: none; /* no rubber-band bounce at the top / bottom */
-  }
-
-  #map-bg {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100vh;
-    height: 100lvh;
-    z-index: 0;
-  }
+  #map-bg,
   #map-dim {
     position: fixed;
     top: 0;
@@ -53,6 +44,11 @@ import "../styles/globals.css";
     width: 100%;
     height: 100vh;
     height: 100lvh;
+  }
+  #map-bg {
+    z-index: 0;
+  }
+  #map-dim {
     z-index: 1;
     pointer-events: none;
     background: radial-gradient(
@@ -60,75 +56,5 @@ import "../styles/globals.css";
       transparent 30%,
       rgba(14, 15, 19, 0.55) 100%
     );
-  }
-
-  /* content scrolls over the map. pointer-events:none lets clicks/double-clicks
-     fall through to the map in the gaps; cards re-enable themselves.
-     padding-top clears the docked nav; the hero is a fixed curtain, not part of
-     the scroll. */
-  #content {
-    position: relative;
-    z-index: 5;
-    pointer-events: none;
-    width: 100%;
-    max-width: 1200px;
-    padding: 64px 24px 40vh; /* + body padding (32px) clears the docked 64px nav */
-    display: flex;
-    flex-direction: column;
-  }
-  #content .card,
-  #content a,
-  #content button {
-    pointer-events: auto;
-  }
-
-  .block {
-    margin-bottom: 40vh;
-  } /* gaps let the map show between sections */
-  .block h2 {
-    font-size: 2rem;
-    color: var(--ink);
-    font-weight: 300;
-  }
-
-  .card {
-    background: rgba(20, 21, 26, 0.55);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(74, 77, 87, 0.4);
-    border-radius: 10px;
-    padding: 18px 22px;
-    margin-top: 14px;
-    color: var(--ink);
-    font-family: "Roboto", sans-serif;
-    width: fit-content;
-  }
-  .card-dim {
-    background: radial-gradient(
-      ellipse at center,
-      transparent 30%,
-      rgba(14, 15, 19, 0.55) 100%
-    );
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-  }
-  .card.project {
-    display: grid;
-    gap: 6px;
-  }
-  .card .interests {
-    margin: 1rem 0;
-    padding: 0.55rem 0;
-    border-top: 0.5px solid var(--cool);
-    border-bottom: 0.5px solid var(--warm);
-    font-family: "JetBrains Mono", monospace;
-    font-weight: 400;
-  }
-  .card .when,
-  .card .tags {
-    color: var(--dim);
-    font-size: 13px;
   }
 </style>

@@ -41,3 +41,34 @@ All commands are run from the root of the project, from a terminal:
 ## 👀 Want to learn more?
 
 Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+
+## The feed (Google Sheet)
+
+The cards on the home page are loaded at runtime from a Google Sheet, so edits show
+up without a redeploy. The entries in `src/content/feed.ts` are the fallback: shown
+first, and kept if the sheet can't be reached.
+
+1. Create a Google Sheet and import `feed-sheet-template.csv` (File > Import) to get
+   the columns and example rows. Set the `date` column to plain text / `yyyy-mm-dd`.
+2. File > Share > Publish to web > pick the tab > **Comma-separated values (.csv)** >
+   Publish. Only you can edit the sheet; the published link is read-only.
+3. Paste that link into `SHEET_URL` in `src/content/feed.ts` and deploy once.
+
+Columns (header names are case-insensitive; only `title` is required):
+
+| column | notes |
+| --- | --- |
+| `kind` | `project` (default), `book` or `language` |
+| `title`, `subtitle` | subtitle = author of a book, etc. |
+| `date` | `yyyy-mm-dd`; newest first, undated last |
+| `project`, `area` | the two filter tags; any new area/project appears automatically |
+| `status` | `in progress`, `done`/`shipped`/`finished`, `paused`; `reading` and `learning` also work |
+| `summary` | one or two lines on the card |
+| `details` | shown when expanded; one paragraph per line (Alt+Enter in a cell) |
+| `progress`, `progress_label` | `45`, `45%` or `142/315` draws a bar (books) |
+| `checklist` | one item per line: `[x] done`, `[ ] todo`; draws pips (languages) |
+| `link`, `link_label`, `image`, `image_alt` | http(s) only |
+| `hidden` | tick (`TRUE`) to hide a row without deleting it |
+
+Published sheets are cached by Google for a few minutes. In `npm run dev`,
+`?sheet=<csv url>` previews a different sheet.

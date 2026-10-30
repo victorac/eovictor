@@ -1,0 +1,14 @@
+kind,title,subtitle,date,project,area,status,summary,details,progress,progress_label,checklist,link,link_label,image,image_alt,hidden
+project,This site: a feed of what I'm working on,,2026-10-29,eovictor.com,Web,in-progress,"A board of short cards, loaded live from a Google Sheet so I can update it from my phone.","Cards flow in fixed-height columns over a map of São Paulo; extra cards go on further pages.
+Three card types: projects, books and languages I'm learning.",,,,,,,,
+project,Level mode,,2026-10-12,Manage My Dungeon,Game dev,in-progress,Moving from a single vertical slice to a sequence of levels.,"Battles now have knockback and floating damage numbers, and the camera focuses on dying enemies.
+Next up: a level select screen and persisting progress between runs.",,,,,,,,
+project,Forest Fire,,2026-10-20,Forest Fire,Game dev,in-progress,A simple platformer: a frog climbs up the trees to escape a spreading fire.,,,,,,,,,
+project,Japanese novel translator,,2026-10-22,Novel translator,Machine learning,in-progress,"An app that translates Japanese novels to English with a local LLM, nothing leaves my machine.",,,,,,,,,
+book,Freakonomics,Steven D. Levitt & Stephen J. Dubner,2026-10-26,,Reading,reading,"Applying economics' toolkit to odd questions: cheating, crime, naming babies.",,30,,,,,,,
+language,Rust,learning the language,2026-10-27,,Programming,learning,"Picking up Rust properly, one concept at a time.",,,,"[x] Ownership & borrowing
+[x] Structs & enums
+[ ] Error handling
+[ ] Traits & generics
+[ ] Lifetimes
+[ ] Concurrency",,,,,
