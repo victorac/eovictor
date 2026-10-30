@@ -72,3 +72,15 @@ Columns (header names are case-insensitive; only `title` is required):
 
 Published sheets are cached by Google for a few minutes. In `npm run dev`,
 `?sheet=<csv url>` previews a different sheet.
+
+## Look and loading
+
+- **Day / night:** `Layout.astro` sets `<html data-theme>` from the clock (light 06:00-18:00,
+  dark otherwise) before first paint and re-checks every minute. All colors come from the
+  variables in `src/styles/globals.css`. `?theme=light|dark` previews either.
+- **Two views, one page:** the feed is `/`, About is `/#about` (the host only serves
+  `index.html`, so there is no separate route). The map lives in the About view.
+- **Loading the sheet:** the last successful copy is cached in `localStorage` and shown at
+  once, then refreshed in the background. With no cache, placeholder cards appear if the
+  wait is over 150 ms; if the sheet can't be reached the built-in cards are used.
+  In `npm run dev`, `?delay=3000` slows the sheet down to see the loading state.

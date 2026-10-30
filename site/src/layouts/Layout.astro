@@ -2,20 +2,38 @@
 const { pageTitle } = Astro.props;
 ---
 
-<html lang="en">
+<html lang="en" data-theme="light" data-view="feed">
   <head>
     <meta charset="utf-8" />
     <link rel="icon" type="image/svg+xml" href="/vector.svg" />
-    <!-- <link rel="icon" href="/favicon.ico" /> -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&display=swap"
       rel="stylesheet"
     />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="generator" content={Astro.generator} />
     <title>{pageTitle}</title>
+    <!-- Day or night from the clock: light from 06:00 to 18:00. Runs before
+         first paint so there is no flash; re-checked every minute.
+         `?theme=dark|light` overrides it, for previewing. -->
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        var forced = new URLSearchParams(location.search).get("theme");
+        function apply() {
+          var h = new Date().getHours();
+          var t = forced === "dark" || forced === "light" ? forced : h >= 6 && h < 18 ? "light" : "dark";
+          if (root.dataset.theme !== t) root.dataset.theme = t;
+        }
+        apply();
+        setInterval(apply, 60000);
+        // the page has two views, chosen by the hash; set before first paint so
+        // the other one never flashes
+        root.dataset.view = location.hash === "#about" ? "about" : "feed";
+      })();
+    </script>
   </head>
   <body>
     <slot />

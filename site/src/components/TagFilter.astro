@@ -40,7 +40,7 @@
     background: none;
     border: none;
     color: var(--ink);
-    font: 400 14px "Roboto", sans-serif;
+    font: 400 0.85rem var(--sans);
     cursor: pointer;
     padding: 6px 4px;
   }
@@ -72,13 +72,14 @@
     transform: translateX(-50%);
     width: min(360px, 92vw);
     padding: 14px 16px 16px;
-    border-radius: 14px;
-    background: rgba(20, 21, 26, 0.92);
+    border-radius: 18px;
+    background: var(--paper);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(74, 77, 87, 0.5);
+    border: 1px solid var(--paper-edge);
+    box-shadow: var(--shadow);
     color: var(--ink);
-    font-family: "Roboto", sans-serif;
+    font-family: var(--sans);
   }
   .tagfilter__panel[hidden],
   .tagfilter__panel [hidden] {
@@ -104,10 +105,10 @@
   }
   .tagfilter .chip {
     --tint: var(--ink);
-    font: 400 0.8rem "Roboto", sans-serif;
+    font: 400 0.8rem var(--sans);
     color: var(--ink);
     background: none;
-    border: 1px solid rgba(74, 77, 87, 0.7);
+    border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
     border-radius: 999px;
     padding: 4px 11px;
     cursor: pointer;
@@ -127,7 +128,7 @@
     border: none;
     padding: 0;
     color: var(--dim);
-    font: 400 0.8rem "Roboto", sans-serif;
+    font: 400 0.8rem var(--sans);
     text-decoration: underline;
     cursor: pointer;
   }

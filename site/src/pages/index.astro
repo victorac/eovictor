@@ -1,25 +1,49 @@
 ---
+import About from "../components/About.astro";
 import CityMap from "../components/CityMap.astro";
 import Feed from "../components/Feed.astro";
+import Scenery from "../components/Scenery.astro";
 import Toolbar from "../components/Toolbar.astro";
 import Layout from "../layouts/Layout.astro";
 import "../styles/globals.css";
 ---
 
 <Layout pageTitle="Victor de Abreu Campos">
-  <!-- fixed map background; the feed board sits on top of it -->
-  <div id="map-bg"><CityMap fill={true} focusOffset={[100, -100]} /></div>
+  <!-- Two views of one page, switched by the URL hash (#about). The host only
+       serves /index.html, so there is no separate route to deploy. -->
+  <Scenery />
+
+  <!-- the map belongs to the About view -->
+  <div id="map-bg"><CityMap fill={true} focusOffset={[320, -40]} /></div>
   <div id="map-dim"></div>
 
   <Toolbar />
   <Feed />
+  <About />
 </Layout>
 
 <script>
-  // the map is just a backdrop: start zoomed in on the city
-  window.addEventListener("load", () =>
-    window.dispatchEvent(new CustomEvent("citymap:set", { detail: "city" })),
-  );
+  const root = document.documentElement;
+
+  function applyView() {
+    const view = location.hash === "#about" ? "about" : "feed";
+    root.dataset.view = view;
+    document.title =
+      view === "about" ? "About · Victor de Abreu Campos" : "Victor de Abreu Campos";
+    document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
+      if (a.dataset.nav === view) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    // zoom the map in once it has faded in; back out when leaving
+    window.dispatchEvent(
+      new CustomEvent("citymap:set", { detail: view === "about" ? "city" : "globe" }),
+    );
+  }
+
+  window.addEventListener("hashchange", applyView);
+  applyView();
+  // the map may still be loading its data: ask again once it has
+  window.addEventListener("load", () => setTimeout(applyView, 400));
 </script>
 
 <style is:global>
@@ -30,11 +54,6 @@ import "../styles/globals.css";
     overflow: hidden; /* the page never scrolls; the feed flips between pages */
     overscroll-behavior: none;
   }
-  body {
-    display: block;
-    padding: 0;
-    min-height: 0;
-  }
 
   #map-bg,
   #map-dim {
@@ -44,6 +63,11 @@ import "../styles/globals.css";
     width: 100%;
     height: 100vh;
     height: 100lvh;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.8s ease,
+      visibility 0.8s;
   }
   #map-bg {
     z-index: 0;
@@ -53,8 +77,13 @@ import "../styles/globals.css";
     pointer-events: none;
     background: radial-gradient(
       ellipse at center,
-      transparent 30%,
-      rgba(14, 15, 19, 0.55) 100%
+      transparent 35%,
+      color-mix(in srgb, var(--bg) 85%, transparent) 100%
     );
+  }
+  [data-view="about"] #map-bg,
+  [data-view="about"] #map-dim {
+    opacity: 1;
+    visibility: visible;
   }
 </style>

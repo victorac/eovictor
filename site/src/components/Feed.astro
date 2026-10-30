@@ -7,6 +7,7 @@
      next one (newest top-left). Cards that don't fit go on further pages; the
      board never scrolls, it flips between pages. -->
 <section class="feed" aria-label="What I'm working on">
+  <p class="sr-only" role="status"></p>
   <div class="board">
     <div class="feed__cols"></div>
     <p class="feed__empty" hidden>Nothing matches those tags.</p>
@@ -22,6 +23,13 @@
     inset: 68px 20px 40px;
     z-index: 7; /* above the map's city clock (6) */
     pointer-events: none;
+    transition:
+      opacity 0.6s ease,
+      visibility 0.6s;
+  }
+  [data-view="about"] .feed {
+    opacity: 0;
+    visibility: hidden;
   }
   .feed .board {
     position: relative;
@@ -40,25 +48,38 @@
     will-change: transform;
   }
 
-  .feed .post {
+  /* a card is a small piece of paper with a little tinted mark on its edge */
+  .feed .post,
+  .feed .skel {
     --tint: var(--ink);
+    position: relative;
     break-inside: avoid;
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     overflow: hidden;
+    background: var(--paper);
+    border: 1px solid var(--paper-edge);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+  .feed .post {
     pointer-events: auto;
-    background: rgba(20, 21, 26, 0.74);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(74, 77, 87, 0.4);
-    border-top: 2px solid var(--tint);
-    border-radius: 8px;
     color: var(--ink);
-    font-family: "Roboto", sans-serif;
-    transition: border-color 0.18s ease;
+    font-family: var(--sans);
+    transition: border-color 0.2s ease;
+  }
+  .feed .post::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    width: 26px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--tint);
   }
   .feed .post:hover,
   .feed .post:focus-within {
-    border-color: var(--tint);
+    border-color: color-mix(in srgb, var(--tint) 45%, var(--paper-edge));
   }
 
   .feed .post__head {
@@ -67,22 +88,24 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     width: 100%;
-    padding: 8px 28px 9px 11px;
+    padding: 13px 30px 12px 16px;
     cursor: pointer;
   }
   .feed .post__head:focus-visible {
     outline: 2px solid var(--tint);
-    outline-offset: -2px;
-    border-radius: 6px;
+    outline-offset: -3px;
+    border-radius: 12px;
   }
 
   .feed .post__meta {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.7rem;
+    gap: 9px;
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--dim);
   }
   .feed .post__status {
@@ -102,25 +125,25 @@
   }
   .feed .post__status--in-progress::before {
     background: var(--hot);
-    animation: feed-pulse 1.8s ease-in-out infinite;
+    animation: feed-pulse 2.2s ease-in-out infinite;
   }
   .feed .post__status--done::before {
     background: var(--cool);
   }
 
   .feed .post__title {
-    font-size: 0.95rem;
-    font-weight: 700;
-    line-height: 1.25;
+    margin-top: 2px;
+    font: 600 1.02rem / 1.25 var(--serif);
+    letter-spacing: -0.005em;
   }
   .feed .post__sub {
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     color: var(--dim);
   }
   .feed .post__summary {
-    font-size: 0.8rem;
-    line-height: 1.4;
-    color: rgba(232, 230, 223, 0.82);
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: color-mix(in srgb, var(--ink) 82%, transparent);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -137,22 +160,22 @@
   .feed .progress {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 3px;
-    font-size: 0.7rem;
-    color: rgba(232, 230, 223, 0.75);
+    gap: 9px;
+    margin-top: 4px;
+    font-size: 0.68rem;
+    color: var(--dim);
   }
   .feed .bar {
     flex: 1;
-    height: 5px;
-    border-radius: 3px;
-    background: rgba(74, 77, 87, 0.5);
+    height: 4px;
+    border-radius: 2px;
+    background: var(--track);
     overflow: hidden;
   }
   .feed .bar i {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
     background: var(--tint);
   }
   .feed .pips {
@@ -162,63 +185,58 @@
   }
   .feed .pips i {
     flex: 1;
-    height: 5px;
+    height: 4px;
     border-radius: 2px;
-    background: rgba(74, 77, 87, 0.5);
+    background: var(--track);
   }
   .feed .pips i.on {
     background: var(--tint);
   }
   .feed .progress__label {
-    font-family: "JetBrains Mono", monospace;
+    font-family: var(--mono);
     white-space: nowrap;
   }
 
   /* card kinds */
   .feed .post--book {
-    border-top-width: 1px;
-    border-left: 4px solid var(--tint);
+    border-left: 3px solid var(--tint);
+  }
+  .feed .post--book::before {
+    display: none;
   }
   .feed .post--book .post__title {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 1rem;
-  }
-  .feed .post--book .post__sub {
     font-style: italic;
   }
   .feed .post--language .post__title {
-    font-family: "JetBrains Mono", monospace;
-    font-size: 0.92rem;
-  }
-  .feed .post--language .post__title::before {
-    content: "</> ";
-    color: var(--tint);
+    font-family: var(--mono);
+    font-weight: 500;
+    font-size: 0.95rem;
   }
 
   .feed .post__tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 2px;
+    gap: 5px;
+    margin-top: 5px;
   }
   .feed .tag {
     font-size: 0.66rem;
-    line-height: 1.5;
-    padding: 0 7px;
+    line-height: 1.55;
+    padding: 0 8px;
     border-radius: 999px;
-    border: 1px solid rgba(74, 77, 87, 0.6);
-    color: rgba(232, 230, 223, 0.7);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    color: color-mix(in srgb, var(--ink) 70%, transparent);
   }
   .feed .tag--area {
-    color: var(--tint);
-    border-color: color-mix(in srgb, var(--tint) 45%, transparent);
+    background: color-mix(in srgb, var(--tint) 15%, transparent);
+    color: color-mix(in srgb, var(--tint) 70%, var(--ink));
   }
 
   .feed .post__chev {
     position: absolute;
-    top: 6px;
-    right: 10px;
-    font: 400 1.1rem/1 "JetBrains Mono", monospace;
+    top: 9px;
+    right: 12px;
+    font: 300 1.2rem/1 var(--sans);
     color: var(--dim);
     transition: transform 0.25s ease;
   }
@@ -231,9 +249,9 @@
     max-height: 32vh; /* an expanded card must never outgrow its column */
     overflow-y: auto;
     touch-action: pan-y;
-    padding: 0 11px 10px;
-    font-size: 0.82rem;
-    line-height: 1.5;
+    padding: 0 16px 13px;
+    font-size: 0.84rem;
+    line-height: 1.55;
   }
   .feed .post__body p {
     margin: 0 0 0.6em;
@@ -241,7 +259,7 @@
   .feed .post__body img {
     display: block;
     width: 100%;
-    border-radius: 5px;
+    border-radius: 8px;
     margin-bottom: 0.6em;
   }
   .feed .checklist {
@@ -256,7 +274,7 @@
     color: var(--dim);
   }
   .feed .checklist li.done {
-    color: rgba(232, 230, 223, 0.6);
+    color: var(--dim);
     text-decoration: line-through;
   }
   .feed .checklist li.done::before {
@@ -264,12 +282,10 @@
     color: var(--tint);
   }
   .feed .post__links a {
-    color: var(--tint);
+    color: color-mix(in srgb, var(--tint) 75%, var(--ink));
     margin-right: 12px;
     text-decoration: none;
-  }
-  .feed .post__links a:hover {
-    text-decoration: underline;
+    border-bottom: 1px solid color-mix(in srgb, var(--tint) 40%, transparent);
   }
   .feed .post__none {
     color: var(--dim);
@@ -281,8 +297,8 @@
     display: grid;
     place-items: center;
     margin: 0;
-    color: var(--ink);
-    font-family: "Roboto", sans-serif;
+    color: var(--dim);
+    font: italic 1.1rem var(--serif);
   }
   .feed .feed__empty[hidden] {
     display: none;
@@ -295,7 +311,7 @@
     bottom: -28px;
     display: flex;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
     pointer-events: auto;
   }
   .feed .feed__pager[hidden] {
@@ -315,6 +331,94 @@
     border-color: var(--ink);
   }
 
+  .feed .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ── loading: placeholder cards washed by a slow tide of light ── */
+  .feed .skel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 16px 15px;
+    animation: skel-in 0.7s ease both;
+    animation-delay: var(--d);
+  }
+  .feed .skel::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 16px;
+    width: 26px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--track);
+  }
+  .feed .skel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      100deg,
+      transparent 25%,
+      color-mix(in srgb, var(--ink) 9%, transparent) 50%,
+      transparent 75%
+    );
+    transform: translateX(-100%);
+    animation: skel-sweep 2.2s ease-in-out infinite;
+    animation-delay: var(--d);
+  }
+  .feed .skel__line {
+    display: block;
+    height: 9px;
+    border-radius: 5px;
+    background: var(--track);
+  }
+  .feed .skel__line--title {
+    height: 13px;
+    width: 72%;
+    margin-top: 2px;
+  }
+  .feed .skel__line--meta {
+    width: 34%;
+    height: 7px;
+  }
+  .feed .skel__line--short {
+    width: 62%;
+  }
+  .feed .skel__line--bar {
+    height: 4px;
+    margin-top: 2px;
+  }
+  .feed .skel__tags {
+    display: flex;
+    gap: 6px;
+    margin-top: 2px;
+  }
+  .feed .skel__tags i {
+    width: 56px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--track);
+  }
+
+  @keyframes skel-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes skel-sweep {
+    60%,
+    100% {
+      transform: translateX(100%);
+    }
+  }
   @keyframes feed-pulse {
     50% {
       opacity: 0.35;
@@ -325,7 +429,9 @@
     .feed .post__chev {
       transition: none;
     }
-    .feed .post__status--in-progress::before {
+    .feed .post__status--in-progress::before,
+    .feed .skel,
+    .feed .skel::after {
       animation: none;
     }
   }
@@ -351,6 +457,7 @@
   const cols = root.querySelector<HTMLElement>(".feed__cols")!;
   const empty = root.querySelector<HTMLElement>(".feed__empty")!;
   const pager = root.querySelector<HTMLElement>(".feed__pager")!;
+  const status = root.querySelector<HTMLElement>('[role="status"]')!;
   let posts: HTMLElement[] = [];
   const shown = () => posts.filter((p) => !p.hidden);
 
@@ -483,7 +590,7 @@
     (!filter.projects.length || filter.projects.includes(p.dataset.project!));
 
   let current = "";
-  function render(entries: FeedEntry[]) {
+  function render(entries: FeedEntry[], animate = false) {
     const key = JSON.stringify(entries);
     if (key === current) return;
     current = key;
@@ -492,12 +599,80 @@
     posts.forEach((p) => (p.hidden = !keep(p)));
     cols.replaceChildren(...posts);
     empty.hidden = shown().length > 0 || posts.length === 0;
+    root.removeAttribute("aria-busy");
+    status.textContent = "";
 
     const meta = metaOf(entries);
     (window as unknown as { __feedMeta: FeedMeta }).__feedMeta = meta;
     window.dispatchEvent(new CustomEvent("feed:meta", { detail: meta }));
     settle(undefined, true);
+
+    // cards settle in like boats coming into harbour
+    if (animate && !reduceMotion.matches)
+      gsap.from(shown(), {
+        opacity: 0,
+        y: 14,
+        duration: 0.6,
+        ease: "power2.out",
+        stagger: 0.07,
+        clearProps: "opacity,transform",
+      });
   }
+
+  // ── loading ───────────────────────────────────────────────────────────────
+  // Placeholder cards while the sheet is on its way. They only appear if the
+  // wait is noticeable, and once shown they stay long enough not to flicker.
+  const SKELETON_AFTER = 150; // ms
+  const SKELETON_MIN = 600; // ms
+  let skeletonShownAt = 0;
+
+  function showSkeleton() {
+    skeletonShownAt = performance.now();
+    root.setAttribute("aria-busy", "true");
+    status.textContent = "Loading what I'm working on…";
+    current = "";
+    posts = [];
+    cols.replaceChildren(
+      ...Array.from({ length: 16 }, (_, i) => {
+        const c = h("div", "skel");
+        c.setAttribute("aria-hidden", "true");
+        c.style.setProperty("--d", `${(i % 8) * 0.14}s`);
+        const lines = [
+          h("span", "skel__line skel__line--meta"),
+          h("span", "skel__line skel__line--title"),
+          h("span", "skel__line"),
+        ];
+        if (i % 3 !== 2) lines.push(h("span", "skel__line skel__line--short"));
+        if (i % 3 === 1) lines.push(h("span", "skel__line skel__line--bar"));
+        else {
+          const tags = h("span", "skel__tags");
+          tags.append(h("i"), h("i"));
+          lines.push(tags);
+        }
+        c.append(...lines);
+        return c;
+      }),
+    );
+    empty.hidden = true;
+    settle(undefined, true);
+  }
+
+  const CACHE_KEY = "feed:v1";
+  const readCache = (): FeedEntry[] | null => {
+    try {
+      const v = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null");
+      return Array.isArray(v) && v.length ? v : null;
+    } catch {
+      return null;
+    }
+  };
+  const writeCache = (entries: FeedEntry[]) => {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(entries));
+    } catch {
+      /* private mode / full: just skip caching */
+    }
+  };
 
   // ── paging ────────────────────────────────────────────────────────────────
   // N columns fit the board exactly, so one page is board width + one gap.
@@ -613,9 +788,9 @@
         const grown = post.offsetHeight - before;
         gsap.fromTo(
           post,
-          { clipPath: `inset(0px 0px ${grown}px 0px round 8px)` },
+          { clipPath: `inset(0px 0px ${grown}px 0px round 14px)` },
           {
-            clipPath: "inset(0px 0px 0px 0px round 8px)",
+            clipPath: "inset(0px 0px 0px 0px round 14px)",
             duration: DUR,
             ease: EASE,
             clearProps: "clipPath",
@@ -688,10 +863,12 @@
   let lockUntil = 0;
   let lockStart = 0;
   let sum = 0;
+  const inAbout = () => document.documentElement.dataset.view === "about";
+
   window.addEventListener(
     "wheel",
     (e) => {
-      if (e.ctrlKey) return;
+      if (e.ctrlKey || inAbout()) return;
       const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (Math.abs(d) < 2) return;
       if ((e.target as HTMLElement).closest?.(".tagfilter__panel")) return;
@@ -713,6 +890,7 @@
   );
 
   window.addEventListener("keydown", (e) => {
+    if (inAbout()) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest?.("input, textarea, select, [contenteditable], .tagfilter__panel"))
       return;
@@ -738,6 +916,7 @@
   window.addEventListener(
     "touchend",
     (e) => {
+      if (inAbout()) return;
       const dx = sx - e.changedTouches[0].clientX;
       const dy = sy - e.changedTouches[0].clientY;
       const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
@@ -747,17 +926,42 @@
   );
 
   // ── go ────────────────────────────────────────────────────────────────────
-  render(fallbackFeed);
+  // Dev-only knobs: `?sheet=<csv url>` previews a draft sheet, `?delay=<ms>`
+  // slows the sheet down so the loading state can be seen.
+  const params = new URLSearchParams(location.search);
+  const sheetUrl = (import.meta.env.DEV && params.get("sheet")) || SHEET_URL;
+  const delay = import.meta.env.DEV ? Number(params.get("delay")) || 0 : 0;
 
-  // `?sheet=<csv url>` previews a draft sheet while developing
-  const sheetUrl =
-    (import.meta.env.DEV && new URLSearchParams(location.search).get("sheet")) || SHEET_URL;
-  if (sheetUrl) {
-    loadSheet(sheetUrl)
-      .then((entries) => {
-        if (entries.length) render(sortFeed(entries));
-        else console.warn("feed: the sheet has no usable rows, keeping the built-in cards");
+  if (!sheetUrl) {
+    render(fallbackFeed);
+  } else {
+    // seen it before: show the last copy at once and refresh quietly behind it
+    const cached = readCache();
+    let skeletonTimer = 0;
+    if (cached) render(cached);
+    else skeletonTimer = window.setTimeout(showSkeleton, SKELETON_AFTER);
+
+    const fresh = (async () => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return loadSheet(sheetUrl);
+    })();
+
+    fresh
+      .then(async (entries) => {
+        window.clearTimeout(skeletonTimer);
+        if (!entries.length) throw new Error("the sheet has no usable rows");
+        const sorted = sortFeed(entries);
+        writeCache(sorted);
+        const wait = skeletonShownAt
+          ? SKELETON_MIN - (performance.now() - skeletonShownAt)
+          : 0;
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        render(sorted, !cached);
       })
-      .catch((err) => console.warn("feed: couldn't load the sheet, keeping the built-in cards:", err));
+      .catch((err) => {
+        window.clearTimeout(skeletonTimer);
+        console.warn("feed: couldn't load the sheet, keeping the built-in cards:", err);
+        if (!cached) render(fallbackFeed, true);
+      });
   }
 </script>

@@ -1,30 +1,93 @@
+/* Small coastal village. Light by day, dark by night: Layout.astro sets
+   <html data-theme="light|dark"> from the clock. Component colors should only
+   come from these variables. */
 :root {
-  --bg: #0e0f13;
-  --dim: #4a4d57;
-  --ink: #e8e6df;
-  --hot: #ff5a36; /* rolling */
-  --cool: #4cc2a8; /* settled */
-  --warm: #e8c547; /* highlight */
+  --serif: "Fraunces", Georgia, "Times New Roman", serif;
+  --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "DM Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  color-scheme: light;
+  --bg: #f4eee2; /* whitewash / sand */
+  --sky: #e6eeeb; /* sea haze */
+  --ink: #27363d; /* slate */
+  --dim: #7b898b; /* driftwood */
+  --hot: #c4694f; /* terracotta roof: the rolling letters, accents */
+  --cool: #3d7f8f; /* sea: settled letters */
+  --warm: #c29a3c; /* ochre */
+
+  --paper: rgba(255, 252, 246, 0.88);
+  --paper-edge: rgba(39, 54, 61, 0.1);
+  --shadow:
+    0 1px 2px rgba(39, 54, 61, 0.06), 0 12px 28px -16px rgba(39, 54, 61, 0.3);
+  --track: rgba(39, 54, 61, 0.1);
+  --icon-filter: invert(0.78);
+
+  /* scenery */
+  --orb: #f1c987;
+  --orb-glow: rgba(241, 201, 135, 0.45);
+  --star-o: 0;
+  --hill-far: #d1dacb;
+  --hill-near: #bccbb3;
+  --hill-front: #a4b99d;
+  --sea: #c4d9df;
+  --sea-line: #a9c7d0;
+  --wall: #fcf8ee;
+  --roof: #c4694f;
+  --window: #8fadb8;
+  --boat: #fcf8ee;
+
+  /* map */
+  --map-water: #bcd5dc;
+  --map-park: #bfd2b2;
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111a22; /* harbour at night */
+  --sky: #1b2a36;
+  --ink: #e8e0d0; /* moonlit sand */
+  --dim: #8a979a;
+  --hot: #e48f6f;
+  --cool: #7fb9c7;
+  --warm: #e3b567; /* lantern */
+
+  --paper: rgba(27, 39, 49, 0.88);
+  --paper-edge: rgba(232, 224, 208, 0.1);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 30px -14px rgba(0, 0, 0, 0.6);
+  --track: rgba(232, 224, 208, 0.14);
+  --icon-filter: none;
+
+  --orb: #ece6d2;
+  --orb-glow: rgba(236, 230, 210, 0.16);
+  --star-o: 0.85;
+  --hill-far: #1a2d38;
+  --hill-near: #16262f;
+  --hill-front: #12202a;
+  --sea: #15303e;
+  --sea-line: #1f4152;
+  --wall: #2d3b45;
+  --roof: #7b4b3f;
+  --window: #f2c274;
+  --boat: #cfc8b6;
+
+  --map-water: #1f4254;
+  --map-park: #2b4b3b;
+}
+
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--bg);
-  background: linear-gradient(180deg, #0e0f13 0%, rgba(31, 31, 36, 1) 100%);
+  background: linear-gradient(180deg, var(--sky) 0%, var(--bg) 75%) fixed;
   color: var(--ink);
-  font-family: "Roboto", sans-serif;
+  font-family: var(--sans);
   font-weight: 400;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2.5rem;
-  padding: 2rem;
+  -webkit-font-smoothing: antialiased;
 }
 
-img, svg {
+img,
+svg {
   color-scheme: light dark;
-}   
+}

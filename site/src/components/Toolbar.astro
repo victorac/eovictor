@@ -6,13 +6,17 @@ import TagFilter from "./TagFilter.astro";
 <header class="toolbar">
   <div class="bar">
     <ShiftingPhrases />
+    <nav class="nav" aria-label="Pages">
+      <a href="#feed" data-nav="feed">Feed</a>
+      <a href="#about" data-nav="about">About</a>
+    </nav>
     <TagFilter />
     <div id="links">
-      <a href="https://linkedin.com/in/victordeac">
+      <a href="https://linkedin.com/in/victordeac" aria-label="LinkedIn">
         <img width="16" height="16" src="/InBug-White.png" alt="" />
         <span>LinkedIn</span>
       </a>
-      <a href="https://github.com/victorac">
+      <a href="https://github.com/victorac" aria-label="GitHub">
         <img
           width="16"
           height="16"
@@ -44,16 +48,19 @@ import TagFilter from "./TagFilter.astro";
     position: relative;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 16px;
     height: 44px;
-    padding-right: 16px;
+    padding-right: 18px;
     max-width: calc(100vw - 16px);
     border-radius: 999px;
-    background: rgba(20, 21, 26, 0.78);
+    background: var(--paper);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
-    border: 1px solid rgba(74, 77, 87, 0.5);
+    border: 1px solid var(--paper-edge);
+    box-shadow: var(--shadow);
     pointer-events: auto;
+    color: var(--ink);
+    font-family: var(--sans);
   }
   .bar :global(.stage) {
     flex: none;
@@ -61,20 +68,42 @@ import TagFilter from "./TagFilter.astro";
     width: calc(22ch + 1.5rem);
     font-size: 0.9rem;
   }
+
+  .nav {
+    display: flex;
+    gap: 4px;
+    padding-left: 14px;
+    border-left: 1px solid var(--paper-edge);
+  }
+  .nav a {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    color: var(--dim);
+    text-decoration: none;
+    transition:
+      color 0.2s,
+      background 0.2s;
+  }
+  .nav a:hover {
+    color: var(--ink);
+  }
+  .nav a[aria-current="page"] {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+
   #links {
     display: flex;
     align-items: center;
     gap: 14px;
-    font:
-      400 14px "Roboto",
-      sans-serif;
-    color: var(--ink);
+    font-size: 0.85rem;
   }
   #links a,
   #links button {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     background: none;
     border: none;
     padding: 0;
@@ -83,21 +112,41 @@ import TagFilter from "./TagFilter.astro";
     font: inherit;
     text-decoration: none;
   }
+  #links img {
+    filter: var(--icon-filter);
+    opacity: 0.85;
+  }
   #links span {
     display: none;
   }
-  @media (min-width: 768px) {
+  @media (min-width: 900px) {
     #links span {
       display: inline;
     }
   }
-  @media (max-width: 480px) {
-    .bar {
-      gap: 8px;
-      padding-right: 12px;
-    }
+
+  /* the filter only means something on the feed */
+  :global([data-view="about"]) :global(.tagfilter) {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    /* the same links live on the About view */
     #links {
+      display: none;
+    }
+    .bar {
       gap: 10px;
+      padding-right: 8px;
+    }
+    .bar :global(.stage) {
+      font-size: 0.8rem;
+    }
+    .nav {
+      padding-left: 8px;
+    }
+    .nav a {
+      padding: 5px 8px;
     }
   }
 </style>

@@ -43,15 +43,15 @@ export type RawEntry = { title: string } & Partial<
 
 // ── areas ───────────────────────────────────────────────────────────────────
 const AREA_COLORS: Record<string, string> = {
-  "game-dev": "#ff5a36",
-  backend: "#4cc2a8",
-  "machine-learning": "#e8c547",
-  tools: "#8aa4ff",
-  web: "#d38bff",
-  reading: "#f2a65a",
-  programming: "#5ad1ff",
+  "game-dev": "#c4694f", // terracotta
+  backend: "#4e8c84", // sea green
+  "machine-learning": "#c29a3c", // ochre
+  tools: "#5b7fa6", // slate blue
+  web: "#8c6f9e", // heather
+  reading: "#b0707d", // dusty rose
+  programming: "#3d8cae", // harbour blue
 };
-const FALLBACK_COLORS = ["#ff8fab", "#9bd770", "#7fd1c7", "#c9a0ff", "#ffb86b"];
+const FALLBACK_COLORS = ["#7a9a65", "#b5776a", "#6f88a8", "#a59255", "#8a7aa5"];
 
 export const slugify = (s: string) =>
   s
