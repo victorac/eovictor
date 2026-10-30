@@ -408,6 +408,24 @@
     background: var(--track);
   }
 
+  /* refreshing: the saved cards are on screen while the sheet is re-read;
+     the same soft sweep washes over them */
+  .feed.is-refreshing .post::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      transparent 25%,
+      color-mix(in srgb, var(--ink) 13%, transparent) 50%,
+      transparent 75%
+    );
+    transform: translateX(-100%);
+    animation: skel-sweep 2.2s ease-in-out infinite;
+    animation-delay: var(--d, 0s);
+  }
+
   @keyframes skel-in {
     from {
       opacity: 0;
@@ -426,7 +444,8 @@
       transition: none;
     }
     .feed .skel,
-    .feed .skel::after {
+    .feed .skel::after,
+    .feed.is-refreshing .post::after {
       animation: none;
     }
   }
@@ -521,6 +540,7 @@
     post.dataset.area = e.area.id;
     post.dataset.project = e.project;
     post.style.setProperty("--tint", areaColor(e.area.id));
+    post.style.setProperty("--d", `${(i % 8) * 0.14}s`);
 
     const head = h("button", "post__head");
     head.setAttribute("aria-expanded", "false");
@@ -619,6 +639,7 @@
   // wait is noticeable, and once shown they stay long enough not to flicker.
   const SKELETON_AFTER = 150; // ms
   const SKELETON_MIN = 600; // ms
+  const REFRESH_AFTER = 300; // ms before saved cards start to shimmer
   let skeletonShownAt = 0;
 
   function showSkeleton() {
@@ -933,8 +954,28 @@
     // seen it before: show the last copy at once and refresh quietly behind it
     const cached = readCache();
     let skeletonTimer = 0;
-    if (cached) render(cached);
-    else skeletonTimer = window.setTimeout(showSkeleton, SKELETON_AFTER);
+    let refreshTimer = 0;
+    let refreshShownAt = 0;
+    if (cached) {
+      render(cached);
+      // a refresh that takes a moment gets the same soft shimmer, over the
+      // cards that are already there
+      refreshTimer = window.setTimeout(() => {
+        refreshShownAt = performance.now();
+        root.classList.add("is-refreshing");
+        root.setAttribute("aria-busy", "true");
+      }, REFRESH_AFTER);
+    } else {
+      skeletonTimer = window.setTimeout(showSkeleton, SKELETON_AFTER);
+    }
+    const endRefresh = async () => {
+      window.clearTimeout(refreshTimer);
+      if (!refreshShownAt) return;
+      const wait = SKELETON_MIN - (performance.now() - refreshShownAt);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      root.classList.remove("is-refreshing");
+      root.removeAttribute("aria-busy");
+    };
 
     const fresh = (async () => {
       if (delay) await new Promise((r) => setTimeout(r, delay));
@@ -951,11 +992,16 @@
           ? SKELETON_MIN - (performance.now() - skeletonShownAt)
           : 0;
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        await endRefresh();
         render(sorted, !cached);
       })
       .catch((err) => {
         window.clearTimeout(skeletonTimer);
-        console.warn("feed: couldn't load the sheet, keeping the built-in cards:", err);
+        endRefresh();
+        console.warn(
+          `feed: couldn't load the sheet, keeping the ${cached ? "saved" : "built-in"} cards:`,
+          err,
+        );
         if (!cached) render(fallbackFeed, true);
       });
   }
