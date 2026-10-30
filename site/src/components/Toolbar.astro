@@ -25,10 +25,12 @@ import TagFilter from "./TagFilter.astro";
         />
         <span>GitHub</span>
       </a>
-      <button id="copy-email" aria-label="Copy email address">
-        <img width="16" height="16" src="/mail.svg" alt="" />
-        <span>hello@eovictor.com</span>
-      </button>
+      <span class="copy-wrap">
+        <button id="copy-email" aria-label="Copy email address">
+          <img width="16" height="16" src="/mail.svg" alt="" />
+          <span>hello@eovictor.com</span>
+        </button>
+      </span>
     </div>
   </div>
 </header>
@@ -116,11 +118,16 @@ import TagFilter from "./TagFilter.astro";
     filter: var(--icon-filter);
     opacity: 0.85;
   }
-  #links span {
+  #links a > span,
+  #links button > span {
     display: none;
   }
+  .copy-wrap {
+    display: inline-flex;
+  }
   @media (min-width: 900px) {
-    #links span {
+    #links a > span,
+    #links button > span {
       display: inline;
     }
   }
@@ -152,11 +159,8 @@ import TagFilter from "./TagFilter.astro";
 </style>
 
 <script>
-  document.getElementById("copy-email")!.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText("hello@eovictor.com");
-    } catch (err) {
-      console.error("Failed to copy: ", err);
-    }
-  });
+  import { copyOnClick } from "../lib/copy";
+
+  // the pill drops down from the toolbar, since the toolbar is at the top
+  copyOnClick(document.getElementById("copy-email")!, "hello@eovictor.com", { below: true });
 </script>

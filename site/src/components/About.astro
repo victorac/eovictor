@@ -8,14 +8,7 @@
       <p class="about__links">
         <a href="https://linkedin.com/in/victordeac">LinkedIn</a>
         <a href="https://github.com/victorac">GitHub</a>
-        <span class="about__copy">
-          <a class="about__email" href="mailto:hello@eovictor.com" title="Click to copy">hello@eovictor.com</a>
-          <span class="about__toast" role="status" aria-live="polite">
-            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-              <path d="M3 8.6l3.1 3.1L13 4.6"></path>
-            </svg>
-            <span class="about__toast-text"></span>
-          </span>
+        <span class="about__copy"><a class="about__email" href="mailto:hello@eovictor.com" title="Click to copy">hello@eovictor.com</a></span>
         </span>
       </p>
     </div>
@@ -110,67 +103,9 @@
   .about__links a:hover {
     border-bottom-color: var(--cool);
   }
-  /* "Copied" confirmation: a small pill that pops up over the email link */
-  .about__copy {
-    position: relative;
-  }
-  .about__toast {
-    position: absolute;
-    left: 50%;
-    bottom: calc(100% + 9px);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 11px 5px 9px;
-    border-radius: 999px;
-    background: var(--ink);
-    color: var(--bg);
-    font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    pointer-events: none;
-    opacity: 0;
-    transform: translate(-50%, 6px) scale(0.92);
-    transition:
-      opacity 0.18s ease,
-      transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.35);
-  }
-  .about__toast::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 100%;
-    margin-left: -5px;
-    border: 5px solid transparent;
-    border-top-color: var(--ink);
-    border-bottom: 0;
-  }
-  .about__toast svg {
-    fill: none;
-    stroke: var(--bg);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-dasharray: 16;
-    stroke-dashoffset: 16;
-  }
-  .about__toast.is-on {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
-  }
-  .about__toast.is-on svg {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 0.3s ease 0.1s;
-  }
+  /* while the "Copied" pill shows, the underline picks up the accent color */
   .about__copy:has(.is-on) .about__email {
     border-bottom-color: var(--cool);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .about__toast,
-    .about__toast.is-on svg {
-      transition: opacity 0.15s;
-    }
   }
   @media (max-width: 600px) {
     .about {
@@ -201,23 +136,10 @@
 </style>
 
 <script>
-  // Clicking the email copies it and shows a small "Copied" pill over the link
-  // (the link still opens a mail app if copying isn't possible).
+  import { copyOnClick } from "../lib/copy";
+
+  // Clicking the email copies it (the link still opens a mail app if copying
+  // isn't possible).
   const email = document.querySelector<HTMLAnchorElement>(".about__email")!;
-  const toast = document.querySelector<HTMLElement>(".about__toast")!;
-  const toastText = toast.querySelector<HTMLElement>(".about__toast-text")!;
-  let hide = 0;
-  email.addEventListener("click", async (e) => {
-    e.preventDefault();
-    try {
-      await navigator.clipboard.writeText(email.textContent!.trim());
-    } catch {
-      location.href = email.href;
-      return;
-    }
-    toastText.textContent = "Copied";
-    toast.classList.add("is-on");
-    clearTimeout(hide);
-    hide = window.setTimeout(() => toast.classList.remove("is-on"), 1800);
-  });
+  copyOnClick(email, email.textContent!.trim(), { fallbackHref: email.href });
 </script>

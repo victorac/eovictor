@@ -91,3 +91,75 @@ img,
 svg {
   color-scheme: light dark;
 }
+
+/* "Copied" pill (see lib/copy.ts): pops up above its trigger, or below with --below */
+.copy-host {
+  position: relative;
+}
+.copy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font: 500 0.75rem/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 6px) scale(0.92);
+  transition:
+    opacity 0.18s ease,
+    transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.35);
+}
+.copy-toast::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--ink);
+  border-bottom: 0;
+}
+.copy-toast--below {
+  bottom: auto;
+  top: calc(100% + 12px);
+  transform: translate(-50%, -6px) scale(0.92);
+}
+.copy-toast--below::after {
+  top: auto;
+  bottom: 100%;
+  border: 5px solid transparent;
+  border-bottom-color: var(--ink);
+  border-top: 0;
+}
+.copy-toast svg {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+}
+.copy-toast.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.copy-toast.is-on svg {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.3s ease 0.1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-toast,
+  .copy-toast.is-on svg {
+    transition: opacity 0.15s;
+  }
+}
