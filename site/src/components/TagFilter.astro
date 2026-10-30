@@ -81,6 +81,21 @@
     color: var(--ink);
     font-family: var(--sans);
   }
+  /* on phones the panel is pinned to the screen edges, so it can never overflow
+     however narrow the toolbar is */
+  @media (max-width: 640px) {
+    .tagfilter__panel {
+      position: fixed;
+      top: 66px;
+      left: 8px;
+      right: 8px;
+      width: auto;
+      transform: none;
+      max-height: calc(100vh - 82px);
+      max-height: calc(100dvh - 82px);
+      overflow-y: auto;
+    }
+  }
   .tagfilter__panel[hidden],
   .tagfilter__panel [hidden] {
     display: none;

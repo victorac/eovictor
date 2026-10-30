@@ -65,7 +65,9 @@ import TagFilter from "./TagFilter.astro";
     font-family: var(--sans);
   }
   .bar :global(.stage) {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden; /* on a very narrow screen the greeting clips; it never pushes the filter out */
     max-width: none;
     width: calc(22ch + 1.5rem);
     font-size: 0.9rem;
@@ -138,6 +140,12 @@ import TagFilter from "./TagFilter.astro";
   }
 
   @media (max-width: 640px) {
+    /* the blur is recomputed over a moving map on every frame; the bar is
+       nearly opaque anyway */
+    .bar {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
     /* the same links live on the About view */
     #links {
       display: none;
@@ -154,6 +162,28 @@ import TagFilter from "./TagFilter.astro";
     }
     .nav a {
       padding: 5px 8px;
+    }
+  }
+  /* common phones (360-390px): the whole toolbar has to fit in ~340px */
+  @media (max-width: 400px) {
+    .bar {
+      gap: 6px;
+      padding-right: 6px;
+    }
+    .bar :global(.stage) {
+      font-size: 0.7rem;
+    }
+    .nav {
+      padding-left: 6px;
+      gap: 0;
+    }
+    .nav a {
+      padding: 5px 7px;
+    }
+  }
+  @media (max-width: 340px) {
+    .bar :global(.stage) {
+      font-size: 0.62rem;
     }
   }
 </style>

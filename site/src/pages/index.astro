@@ -72,14 +72,15 @@ import "../styles/globals.css";
   #map-bg {
     z-index: 0;
   }
+  /* The map fades into the page at its edges. This is a static overlay (the
+     page gradient, masked to the edges) rather than a mask on the map itself,
+     which would be re-rendered on every frame of a pan. */
   #map-dim {
     z-index: 1;
     pointer-events: none;
-    background: radial-gradient(
-      ellipse at center,
-      transparent 35%,
-      color-mix(in srgb, var(--bg) 85%, transparent) 100%
-    );
+    background: linear-gradient(180deg, var(--sky) 0%, var(--bg) 75%);
+    -webkit-mask-image: radial-gradient(ellipse at center, transparent 42%, #000 90%);
+    mask-image: radial-gradient(ellipse at center, transparent 42%, #000 90%);
   }
   [data-view="about"] #map-bg,
   [data-view="about"] #map-dim {

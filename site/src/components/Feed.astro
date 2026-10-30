@@ -426,6 +426,35 @@
     animation-delay: var(--d, 0s);
   }
 
+  /* Phones: cards are always expanded. Expanding one could push it into another
+     column or page, which is confusing, so there is nothing to toggle. */
+  @media (max-width: 600px) {
+    .feed .post__body,
+    .feed .post__body[hidden] {
+      display: block;
+      max-height: 45vh; /* a very long card still scrolls inside itself */
+    }
+    .feed .post__body--empty,
+    .feed .post__body--empty[hidden] {
+      display: none;
+    }
+    .feed .post__chev {
+      display: none;
+    }
+    .feed .post__head {
+      cursor: default;
+      padding-right: 16px;
+    }
+    .feed .post__tags {
+      padding-right: 0;
+    }
+    .feed .post__summary {
+      -webkit-line-clamp: unset;
+      line-clamp: unset;
+      display: block;
+    }
+  }
+
   @keyframes skel-in {
     from {
       opacity: 0;
@@ -591,7 +620,10 @@
       p.append(a);
       body.append(p);
     }
-    if (!body.children.length) body.append(h("p", "post__none", "Nothing more to say yet."));
+    if (!body.children.length) {
+      body.append(h("p", "post__none", "Nothing more to say yet."));
+      body.classList.add("post__body--empty"); // not worth showing when it is always open
+    }
 
     post.append(head, body);
     return post;
@@ -620,7 +652,8 @@
     const meta = metaOf(entries);
     (window as unknown as { __feedMeta: FeedMeta }).__feedMeta = meta;
     window.dispatchEvent(new CustomEvent("feed:meta", { detail: meta }));
-    settle(undefined, true);
+    if (typeof syncPhone === "function" && phone.matches) syncPhone();
+    else settle(undefined, true);
 
     // cards settle in like boats coming into harbour
     if (animate && !reduceMotion.matches)
@@ -776,8 +809,26 @@
     });
   }
 
+  // On phones every card is always expanded (see the CSS), so toggling does nothing.
+  const phone = window.matchMedia("(max-width: 600px)");
+  function syncPhone() {
+    posts.forEach((p) => {
+      const head = p.querySelector<HTMLElement>(".post__head")!;
+      if (phone.matches) {
+        head.setAttribute("aria-expanded", "true");
+        head.setAttribute("aria-disabled", "true");
+      } else {
+        head.setAttribute("aria-expanded", String(p.classList.contains("is-open")));
+        head.removeAttribute("aria-disabled");
+      }
+    });
+    settle(undefined, true); // card heights changed
+  }
+  phone.addEventListener("change", syncPhone);
+
   // expand / collapse; if the card gets pushed to another page, follow it
   cols.addEventListener("click", (ev) => {
+    if (phone.matches) return;
     const head = (ev.target as HTMLElement).closest<HTMLElement>(".post__head");
     if (!head) return;
     const post = head.closest<HTMLElement>(".post")!;
