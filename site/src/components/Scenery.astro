@@ -1,14 +1,17 @@
 ---
-// A small fishing village behind the feed: a hillside of houses and a church
-// coming down to a cove, a wooden pier and a fishing boat. Sun by day, moon and
-// stars by night. Colors come from the theme variables.
+// A quiet backdrop: a caiçara fishing town seen across the water on the
+// Brazilian coast. Mostly sea; a low line of green hills and a colonial
+// waterfront (white church, tiled roofs, painted doors) on the left, a painted
+// wooden canoe in the foreground. Sun by day, moon and stars by night.
+// Every color comes from the theme variables.
 //
-// The hills are drawn from height profiles so the houses can sit exactly on the
-// slope, and every profile ends at the waterline (SEA_Y) where the sea begins.
+// The land is drawn from height profiles, all ending at the waterline `wl`, so
+// houses sit on the ground and the sea meets the land at the right level.
+import SceneCanoe from "./SceneCanoe.astro";
+
 type Pt = [number, number];
 
-const SEA_Y = 292; // horizon / sea level
-const SHORE = "800 296 C 700 330, 560 385, 500 420"; // beach, from the waterline down to the front
+const HORIZON = 172;
 
 // height of a profile at x: smooth (cosine) between its key points
 const at = (x: number, keys: Pt[]) => {
@@ -20,177 +23,147 @@ const at = (x: number, keys: Pt[]) => {
   }
   return keys[keys.length - 1][1];
 };
-const trace = (keys: Pt[], x0: number, x1: number, dy = 0, step = 6) => {
+const trace = (keys: Pt[], x0: number, x1: number, step = 8) => {
   const pts: string[] = [];
-  for (let x = x0; x < x1; x += step) pts.push(`${x} ${(at(x, keys) + dy).toFixed(1)}`);
-  pts.push(`${x1} ${(at(x1, keys) + dy).toFixed(1)}`);
-  return "M" + pts.join(" L");
+  for (let x = x0; x < x1; x += step) pts.push(`${x} ${at(x, keys).toFixed(1)}`);
+  pts.push(`${x1} ${at(x1, keys).toFixed(1)}`);
+  return pts;
+};
+// the area between a profile (top) and the waterline (bottom)
+const land = (top: Pt[], x0: number, x1: number) => {
+  const up = trace(top, x0, x1);
+  const down = trace(wl, x0, x1).reverse();
+  return "M" + up.join(" L") + " L" + down.join(" L") + " Z";
 };
 
-const farKeys: Pt[] = [[0, 160], [150, 142], [300, 132], [460, 166], [620, 210], [760, 258], [880, SEA_Y]];
-const hillKeys: Pt[] = [[0, 205], [120, 186], [250, 170], [390, 198], [520, 240], [640, 272], [740, 288], [800, 296]];
-const headKeys: Pt[] = [[1060, SEA_Y], [1150, 262], [1260, 242], [1360, 238], [1440, 246]];
+const wl: Pt[] = [[0, 214], [400, 213], [800, 208], [1100, 198], [1300, 184], [1440, HORIZON]];
+const farKeys: Pt[] = [[0, 122], [180, 102], [380, 96], [580, 118], [780, 140], [960, 158], [1150, 169], [1440, HORIZON]];
+const midKeys: Pt[] = [[0, 160], [200, 140], [420, 134], [640, 150], [860, 170], [1050, 184], [1300, 184]];
+const groundKeys: Pt[] = [[0, 192], [300, 186], [560, 190], [800, 196], [1000, 199], [1180, 196]];
+const islandKeys: Pt[] = [[2000, HORIZON], [2100, 160], [2220, 152], [2330, 150], [2400, 154]];
 
-const farPath = `${trace(farKeys, 0, 880)} L880 ${SEA_Y + 8} L0 ${SEA_Y + 8} Z`;
-const hillPath = `${trace(hillKeys, 0, 800)} L${SHORE} L0 420 Z`;
-const frontPath = `${trace(hillKeys, 0, 800, 34)} L800 420 L0 420 Z`;
-const headPath = `${trace(headKeys, 1060, 1440)} L1440 ${SEA_Y} L1060 ${SEA_Y} Z`;
-const seaPath = `M800 ${SEA_Y} L1440 ${SEA_Y} L1440 420 L500 420 C 560 385, 700 330, 800 296 Z`;
-
-// [x, scale, wall 1-4, roof 1-2, kind]: a = plain, b = chimney, c = two storeys
-type House = [number, number, number, number, "a" | "b" | "c"];
-const rowA: House[] = [
-  [38, 0.95, 2, 1, "a"], [82, 1.05, 1, 2, "b"], [130, 0.9, 3, 1, "a"], [176, 1.1, 4, 1, "c"],
-  [214, 0.85, 1, 2, "a"], [298, 1.0, 2, 1, "b"], [338, 0.9, 4, 2, "a"], [382, 1.1, 1, 1, "c"],
-  [428, 0.95, 3, 2, "a"], [472, 1.05, 2, 1, "b"], [516, 0.9, 1, 1, "a"], [558, 1.0, 4, 2, "a"],
-  [598, 0.85, 3, 1, "b"], [638, 1.0, 1, 2, "a"], [678, 0.9, 2, 1, "a"], [714, 0.8, 4, 1, "a"],
+// colonial houses on the waterfront: [x, scale, wall 1-4, trim 1-3, storeys]
+type House = [number, number, number, number, 1 | 2];
+const front: House[] = [
+  [26, 0.9, 1, 1, 1], [84, 1.0, 2, 2, 1], [146, 0.85, 3, 1, 2], [208, 1.0, 4, 3, 1],
+  [272, 0.9, 1, 2, 1], [336, 0.85, 2, 1, 2], [400, 1.0, 3, 3, 1], [462, 0.9, 1, 1, 1],
+  [526, 1.0, 4, 2, 2], [590, 0.85, 2, 1, 1], [652, 0.95, 1, 3, 1], [716, 0.8, 3, 2, 1],
+  [790, 0.85, 2, 1, 1], [938, 0.8, 4, 3, 1], [1000, 0.8, 1, 1, 1], [1066, 0.75, 3, 2, 1],
 ];
-const rowB: House[] = [
-  [22, 0.8, 1, 1, "a"], [68, 0.9, 3, 2, "a"], [114, 0.75, 2, 1, "b"], [158, 0.85, 4, 1, "a"],
-  [346, 0.8, 2, 2, "a"], [406, 0.9, 1, 1, "b"], [456, 0.8, 3, 1, "a"], [516, 0.85, 4, 2, "a"],
-  [576, 0.75, 1, 1, "a"], [634, 0.8, 2, 2, "a"],
+const second: House[] = [
+  [50, 0.7, 2, 1, 1], [180, 0.7, 1, 3, 1], [310, 0.7, 4, 2, 1],
+  [430, 0.7, 3, 1, 1], [560, 0.7, 1, 2, 1], [690, 0.7, 2, 3, 1],
 ];
-const rowFar: House[] = [
-  [1196, 0.55, 1, 1, "a"], [1230, 0.6, 3, 2, "a"], [1274, 0.5, 2, 1, "a"],
-  [1318, 0.6, 4, 1, "b"], [1362, 0.5, 1, 2, "a"],
-];
-const bushes: Pt[] = [
-  [8, 0], [60, 0], [104, 0], [150, 0], [196, 0], [236, 0], [276, 0], [322, 0], [360, 0],
-  [404, 0], [450, 0], [494, 0], [540, 0], [584, 0], [622, 0], [660, 0], [694, 0],
-];
-const churchX = 250;
+const churchX = 866;
+const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z";
 ---
 
 <div class="scenery" aria-hidden="true">
   <div class="stars"></div>
   <div class="orb"></div>
-  <svg viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice">
+  <svg viewBox="0 0 2400 300" preserveAspectRatio="xMidYMax slice">
     <defs>
-      <clipPath id="scenery-land">
-        <path d={hillPath}></path>
+      <clipPath id="scenery-hull">
+        <path d={HULL}></path>
       </clipPath>
     </defs>
 
-    <!-- sea -->
-    <path class="sea" d={seaPath}></path>
-    <path class="horizon" d={`M800 ${SEA_Y + 0.5} H1440`}></path>
+    <!-- the sea, all the way across -->
+    <rect class="sea" x="0" y={HORIZON} width="2400" height={300 - HORIZON}></rect>
+    <path class="horizon" d={`M1300 ${HORIZON + 0.5} H2400`}></path>
     <g class="waves">
-      <path d="M900 350 q16 -5 32 0 t32 0 t32 0"></path>
-      <path d="M1000 376 q16 -5 32 0 t32 0 t32 0 t32 0"></path>
-      <path d="M1130 328 q14 -4 28 0 t28 0"></path>
-      <path d="M1250 392 q16 -5 32 0 t32 0 t32 0"></path>
-      <path d="M1190 352 q14 -4 28 0 t28 0 t28 0"></path>
-      <path d="M840 402 q16 -5 32 0 t32 0"></path>
-      <path d="M1090 303 h22 M1230 308 h26 M960 304 h18"></path>
+      <path d="M140 262 q16 -5 32 0 t32 0 t32 0"></path>
+      <path d="M420 280 q16 -5 32 0 t32 0 t32 0 t32 0"></path>
+      <path d="M700 250 q14 -4 28 0 t28 0"></path>
+      <path d="M980 274 q16 -5 32 0 t32 0 t32 0"></path>
+      <path d="M1560 232 q14 -4 28 0 t28 0 t28 0"></path>
+      <path d="M1780 270 q16 -5 32 0 t32 0 t32 0"></path>
+      <path d="M2020 244 q14 -4 28 0 t28 0"></path>
+      <path d="M2200 282 q16 -5 32 0 t32 0 t32 0"></path>
+      <path d="M1380 290 q14 -4 28 0 t28 0"></path>
+      <path d="M1250 206 h22 M1650 200 h26 M1930 196 h18 M2300 204 h24"></path>
     </g>
 
-    <!-- far ridge, and the headland across the cove -->
-    <path class="hill-far" d={farPath}></path>
-    <path class="hill-far" d={headPath}></path>
-    {
-      rowFar.map(([x, s, w, r]) => (
-        <g transform={`translate(${x} ${at(x, headKeys) + 2}) scale(${s})`}>
-          <rect class={`wall w${w}`} x="-12" y="-17" width="24" height="17"></rect>
-          <path class={`roof r${r}`} d="M-15 -17 L0 -29 L15 -17 Z"></path>
-        </g>
-      ))
-    }
+    <!-- green hills of the Atlantic forest, a low island out at sea -->
+    <path class="hill-far" d={land(farKeys, 0, 1440)}></path>
+    <path class="hill-mid" d={land(midKeys, 0, 1300)}></path>
+    <path class="hill-far" d={`M${trace(islandKeys, 2000, 2400).join(" L")} L2400 ${HORIZON} L2000 ${HORIZON} Z`}></path>
 
-    <!-- the village hill -->
-    <path class="hill-near" d={hillPath}></path>
-
-    <!-- church at the top of the village -->
-    <g transform={`translate(${churchX} ${at(churchX, hillKeys) + 3})`}>
-      <rect class="wall w1" x="-22" y="-26" width="44" height="26"></rect>
-      <path class="roof r1" d="M-26 -26 L0 -40 L26 -26 Z"></path>
-      <rect class="wall w1" x="14" y="-58" width="16" height="58"></rect>
-      <path class="roof r2" d="M12 -58 L22 -76 L32 -58 Z"></path>
-      <path class="cross" d="M22 -76 V-86 M18 -82 H26"></path>
-      <path class="door" d="M-6 0 V-12 a6 6 0 0 1 12 0 V0 Z"></path>
-      <rect class="window" x="19" y="-48" width="6" height="9" rx="3"></rect>
-      <rect class="window" x="-17" y="-18" width="5" height="8" rx="2.5"></rect>
-      <rect class="window" x="12" y="-18" width="5" height="8" rx="2.5"></rect>
-    </g>
+    <!-- the waterfront -->
+    <path class="land" d={land(groundKeys, 0, 1180)}></path>
 
     {
-      rowA.map(([x, s, w, r, k]) => (
-        <g transform={`translate(${x} ${at(x, hillKeys) + 3}) scale(${s})`}>
-          {k === "b" && <rect class="chimney" x="5" y="-34" width="4" height="12"></rect>}
-          <rect class={`wall w${w}`} x="-12" y={k === "c" ? -26 : -17} width="24" height={k === "c" ? 26 : 17}></rect>
-          <path class={`roof r${r}`} d={k === "c" ? "M-15 -26 L0 -37 L15 -26 Z" : "M-15 -17 L0 -29 L15 -17 Z"}></path>
-          <path class="door" d="M-8 0 V-9 a3 3 0 0 1 6 0 V0 Z"></path>
-          <rect class="window" x="3" y={k === "c" ? -21 : -13} width="5" height="6" rx="1"></rect>
-          {k === "c" && <rect class="window" x="-8" y="-21" width="5" height="6" rx="1"></rect>}
-        </g>
-      ))
-    }
-
-    <!-- lower terrace -->
-    <g clip-path="url(#scenery-land)">
-      <path class="hill-front" d={frontPath}></path>
-    </g>
-    {
-      rowB.map(([x, s, w, r, k]) => (
-        <g transform={`translate(${x} ${at(x, hillKeys) + 37}) scale(${s})`}>
-          {k === "b" && <rect class="chimney" x="5" y="-34" width="4" height="12"></rect>}
-          <rect class={`wall w${w}`} x="-12" y="-17" width="24" height="17"></rect>
-          <path class={`roof r${r}`} d="M-15 -17 L0 -29 L15 -17 Z"></path>
-          <path class="door" d="M-8 0 V-9 a3 3 0 0 1 6 0 V0 Z"></path>
-          <rect class="window" x="3" y="-13" width="5" height="6" rx="1"></rect>
+      second.map(([x, s, w, t]) => (
+        <g transform={`translate(${x} ${at(x, groundKeys) + 6}) scale(${s})`}>
+          <rect class={`wall w${w}`} x="-16" y="-15" width="32" height="15"></rect>
+          <path class="roof" d="M-19 -15 L-12 -23 L12 -23 L19 -15 Z"></path>
         </g>
       ))
     }
     {
-      bushes.map(([x], i) => (
-        <ellipse
-          class="bush"
-          cx={x + (i % 3) * 5}
-          cy={at(x, hillKeys) + 40 + (i % 2) * 6}
-          rx={7 + (i % 4)}
-          ry={4 + (i % 3)}
-        ></ellipse>
+      front.map(([x, s, w, t, f]) => (
+        <g transform={`translate(${x} ${at(x, wl) - 4}) scale(${s})`}>
+          <rect class={`wall w${w}`} x="-16" y={f === 2 ? -26 : -15} width="32" height={f === 2 ? 26 : 15}></rect>
+          <path class="roof" d={f === 2 ? "M-19 -26 L-12 -34 L12 -34 L19 -26 Z" : "M-19 -15 L-12 -23 L12 -23 L19 -15 Z"}></path>
+          <path class="eave" d={f === 2 ? "M-19 -26 H19" : "M-19 -15 H19"}></path>
+          <rect class={`trim t${t}`} x="-4" y="-10" width="7" height="10" rx="3.5"></rect>
+          <rect class={`trim t${t}`} x="7" y="-12" width="6" height="6"></rect>
+          <rect class="pane" x="8" y="-11" width="4" height="4"></rect>
+          {f === 2 && <rect class={`trim t${t}`} x="-13" y="-22" width="6" height="7"></rect>}
+          {f === 2 && <rect class="pane" x="-12" y="-21" width="4" height="5"></rect>}
+          {f === 2 && <rect class={`trim t${t}`} x="7" y="-23" width="6" height="7"></rect>}
+          {f === 2 && <rect class="pane" x="8" y="-22" width="4" height="5"></rect>}
+        </g>
       ))
     }
 
-    <!-- beach -->
-    <path class="sand" d={`M${SHORE}`}></path>
-
-    <!-- pier -->
-    <g class="pier">
-      <rect class="deck" x="738" y="314" width="104" height="4" rx="1"></rect>
-      <path class="post" d="M748 318 V332 M774 318 V334 M800 318 V334 M826 318 V332"></path>
+    <!-- the white church by the water -->
+    <g transform={`translate(${churchX} ${at(churchX, wl) - 4})`}>
+      <rect class="wall w1" x="-22" y="-32" width="44" height="32"></rect>
+      <path class="wall w1" d="M-24 -32 C -24 -40, -11 -40, -9 -46 C -7 -53, 7 -53, 9 -46 C 11 -40, 24 -40, 24 -32 Z"></path>
+      <path class="cross" d="M0 -53 V-64 M-4 -60 H4"></path>
+      <rect class="trim t1" x="-24" y="-32" width="4" height="32"></rect>
+      <rect class="trim t1" x="20" y="-32" width="4" height="32"></rect>
+      <path class="pane" d="M-3 -41 v-7 a3 3 0 0 1 6 0 v7 Z"></path>
+      <circle class="pane" cx="0" cy="-26" r="4"></circle>
+      <path class="trim t1" d="M-6 0 V-13 a6 6 0 0 1 12 0 V0 Z"></path>
     </g>
 
-    <!-- fishing boat, moored at the pier -->
-    <path class="rope" d="M846 316 Q858 326 872 321"></path>
-    <g transform="translate(900 334)">
-      <ellipse class="reflect" cx="14" cy="11" rx="62" ry="3"></ellipse>
+    <!-- the beach along the waterline -->
+    <path class="sand" d={`M${trace(wl, 0, 1440, 16).join(" L")}`}></path>
+
+    <!-- fishing canoe in the foreground, and a far one -->
+    <g transform="translate(1330 252) scale(0.85)">
+      <ellipse class="reflect" cx="4" cy="12" rx="70" ry="3"></ellipse>
       <g class="boat__bob">
-        <path class="mast" d="M8 -8 V-50 M24 -8 L62 -36"></path>
-        <path class="pennant" d="M8 -50 L23 -46 L8 -42 Z"></path>
-        <path class="hull" d="M-46 -8 L38 -8 C50 -10 60 -16 66 -26 L71 -26 C68 -6 54 6 30 8 L-28 8 C-40 8 -47 1 -46 -8 Z"></path>
-        <path class="stripe" d="M-45 -3 H60"></path>
-        <rect class="cabin" x="-38" y="-24" width="26" height="16"></rect>
-        <path class="cabin-roof" d="M-41 -24 H-9 L-11 -28 H-39 Z"></path>
-        <rect class="window" x="-33" y="-19" width="7" height="6" rx="1"></rect>
-        <rect class="window" x="-22" y="-19" width="7" height="6" rx="1"></rect>
-        <circle class="lantern" cx="-25" cy="-31" r="2.4"></circle>
-        <circle class="float" cx="16" cy="-11" r="3"></circle>
-        <circle class="float" cx="26" cy="-11" r="3"></circle>
-        <circle class="float" cx="36" cy="-11" r="3"></circle>
+        <SceneCanoe hull={HULL} />
+        <rect class="motor" x="-67" y="-17" width="9" height="12" rx="2"></rect>
+        <path class="shaft" d="M-62 -5 V8"></path>
+        <path class="shirt" d="M-14 -8 Q -16 -20 -8 -21 Q -1 -20 -3 -8 Z"></path>
+        <circle class="skin" cx="-8" cy="-25" r="3.2"></circle>
+        <ellipse class="hat" cx="-8" cy="-27.5" rx="7.5" ry="1.8"></ellipse>
+        <path class="hat" d="M-12 -27.5 Q -8 -35 -4 -27.5 Z"></path>
+        <path class="bucket" d="M18 -9 h9 l-1 8 h-7 Z"></path>
+        <circle class="float" cx="36" cy="-9" r="2.8"></circle>
+        <circle class="float" cx="44" cy="-12" r="2.8"></circle>
+        <circle class="float" cx="52" cy="-17" r="2.8"></circle>
+        <path class="shaft" d="M62 -24 V-36"></path>
+        <circle class="lantern" cx="62" cy="-38" r="2.4"></circle>
       </g>
+    </g>
+    <g transform="translate(1820 206) scale(0.38)">
+      <SceneCanoe hull={HULL} />
     </g>
 
     <!-- a far sail, and gulls -->
-    <g transform="translate(1056 302) scale(0.55)" class="far-sail">
+    <g transform="translate(2140 190) scale(0.5)" class="far-sail">
       <path class="sail" d="M0 0 V-34 L22 -4 Z"></path>
       <path class="sail sail--b" d="M-3 0 V-24 L-18 -2 Z"></path>
-      <path class="hull" d="M-20 0 H26 L20 7 H-14 Z"></path>
+      <path class="far-hull" d="M-20 0 H26 L20 7 H-14 Z"></path>
     </g>
     <g class="gulls">
-      <path d="M560 112 q7 -8 14 0 q7 -8 14 0"></path>
-      <path d="M610 96 q5 -6 10 0 q5 -6 10 0"></path>
-      <path d="M676 124 q4 -5 8 0 q4 -5 8 0"></path>
+      <path d="M1500 80 q7 -8 14 0 q7 -8 14 0"></path>
+      <path d="M1550 66 q5 -6 10 0 q5 -6 10 0"></path>
     </g>
   </svg>
 </div>
@@ -207,20 +180,23 @@ const churchX = 250;
   [data-view="about"] .scenery {
     opacity: 0;
   }
+  /* a low band across the bottom: a backdrop, not the subject */
   .scenery svg {
     position: absolute;
     left: 0;
     bottom: 0;
     width: 100%;
-    height: 46vh;
-    min-height: 260px;
+    height: clamp(150px, 24vh, 250px);
+    opacity: 0.78;
     --sand: color-mix(in srgb, var(--wall) 70%, var(--warm));
     --wood: color-mix(in srgb, var(--hill-front) 40%, var(--ink));
-    --hull: color-mix(in srgb, var(--cool) 80%, var(--ink));
+    --hull: color-mix(in srgb, var(--cool) 78%, var(--ink));
+    --trim: color-mix(in srgb, var(--cool) 72%, var(--ink));
   }
-
   [data-theme="dark"] .scenery svg {
+    opacity: 0.68;
     --hull: color-mix(in srgb, var(--cool) 55%, var(--bg));
+    --trim: color-mix(in srgb, var(--cool) 55%, var(--bg));
   }
 
   /* water */
@@ -243,53 +219,55 @@ const churchX = 250;
     opacity: 0.55;
   }
 
-  /* land */
+  /* land: green hills of the Atlantic forest, then the town's ground */
   .scenery .hill-far {
     fill: var(--hill-far);
   }
-  .scenery .hill-near {
+  .scenery .hill-mid {
     fill: var(--hill-near);
   }
-  .scenery .hill-front {
+  .scenery .land {
     fill: var(--hill-front);
-  }
-  .scenery .bush {
-    fill: color-mix(in srgb, var(--hill-front) 78%, var(--ink));
   }
   .scenery .sand {
     fill: none;
     stroke: var(--sand);
-    stroke-width: 5;
+    stroke-width: 3;
     stroke-linecap: round;
   }
 
-  /* houses */
+  /* colonial houses: pastel walls, clay-tile roofs, painted doors and windows */
   .scenery .wall {
     fill: var(--wall);
   }
   .scenery .w2 {
-    fill: color-mix(in srgb, var(--wall) 72%, var(--warm));
+    fill: color-mix(in srgb, var(--wall) 74%, var(--warm));
   }
   .scenery .w3 {
-    fill: color-mix(in srgb, var(--wall) 72%, var(--cool));
+    fill: color-mix(in srgb, var(--wall) 74%, var(--cool));
   }
   .scenery .w4 {
-    fill: color-mix(in srgb, var(--wall) 72%, var(--hot));
+    fill: color-mix(in srgb, var(--wall) 74%, var(--hot));
   }
   .scenery .roof {
     fill: var(--roof);
   }
-  .scenery .r2 {
-    fill: color-mix(in srgb, var(--roof) 80%, var(--ink));
+  .scenery .eave {
+    fill: none;
+    stroke: color-mix(in srgb, var(--roof) 70%, var(--ink));
+    stroke-width: 1.5;
   }
-  .scenery .chimney {
-    fill: color-mix(in srgb, var(--roof) 70%, var(--ink));
+  .scenery .trim {
+    fill: var(--trim);
   }
-  .scenery .window {
+  .scenery .t2 {
+    fill: color-mix(in srgb, var(--hill-front) 70%, var(--ink));
+  }
+  .scenery .t3 {
+    fill: color-mix(in srgb, var(--warm) 80%, var(--ink));
+  }
+  .scenery .pane {
     fill: var(--window);
-  }
-  .scenery .door {
-    fill: color-mix(in srgb, var(--wall) 55%, var(--ink));
   }
   .scenery .cross {
     fill: none;
@@ -298,46 +276,50 @@ const churchX = 250;
     stroke-linecap: round;
   }
 
-  /* pier and boat */
-  .scenery .deck {
-    fill: var(--wood);
-  }
-  .scenery .post {
-    fill: none;
-    stroke: var(--wood);
-    stroke-width: 3;
-    stroke-linecap: round;
-  }
-  .scenery .rope {
-    fill: none;
-    stroke: var(--wood);
-    stroke-width: 1.2;
-  }
-  .scenery .hull {
-    fill: var(--hull);
-  }
-  .scenery .stripe {
-    fill: none;
-    stroke: var(--roof);
-    stroke-width: 3;
-  }
-  .scenery .cabin {
-    fill: var(--wall);
-  }
-  .scenery .cabin-roof {
-    fill: var(--roof);
-  }
-  .scenery .mast {
+  /* canoe */
+  .scenery .shaft {
     fill: none;
     stroke: var(--wood);
     stroke-width: 2;
     stroke-linecap: round;
   }
-  .scenery .pennant {
+  .scenery .hull {
+    fill: var(--hull);
+  }
+  .scenery .band {
+    fill: none;
+    stroke-width: 4;
+  }
+  .scenery .band--white {
+    stroke: var(--wall);
+  }
+  .scenery .band--yellow {
+    stroke: var(--warm);
+    stroke-width: 3;
+  }
+  .scenery .gunwale {
+    fill: none;
+    stroke: var(--wood);
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .scenery .motor {
+    fill: color-mix(in srgb, var(--ink) 60%, var(--hull));
+  }
+  .scenery .shirt {
     fill: var(--roof);
   }
-  .scenery .float {
+  .scenery .skin {
+    fill: color-mix(in srgb, var(--hot) 45%, var(--wall));
+  }
+  .scenery .hat {
     fill: var(--warm);
+  }
+  .scenery .bucket {
+    fill: var(--trim);
+  }
+  .scenery .float {
+    fill: var(--hot);
   }
   .scenery .lantern {
     fill: var(--window);
@@ -348,7 +330,7 @@ const churchX = 250;
   .scenery .sail--b {
     opacity: 0.8;
   }
-  .scenery .far-sail .hull {
+  .scenery .far-hull {
     fill: var(--wood);
   }
   .scenery .boat__bob {

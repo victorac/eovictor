@@ -1,0 +1,13 @@
+---
+// A painted wooden canoe, waterline at y=0, bow to the right. Drawn as plain
+// markup (not <use>) so the theme colors apply to every copy. The clip path
+// #scenery-hull is defined by Scenery.astro.
+const { hull } = Astro.props;
+---
+
+<path class="hull" d={hull}></path>
+<g clip-path="url(#scenery-hull)">
+  <path class="band band--white" d="M-70 -9 Q 3 10 74 -19"></path>
+  <path class="band band--yellow" d="M-70 -2 Q 3 17 74 -12"></path>
+</g>
+<path class="gunwale" d="M-62 -16 Q 3 4 68 -26"></path>
