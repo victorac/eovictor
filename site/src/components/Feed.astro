@@ -90,7 +90,7 @@
     flex-direction: column;
     gap: 4px;
     width: 100%;
-    padding: 13px 30px 12px 16px;
+    padding: 13px 16px 12px 16px;
     cursor: pointer;
   }
   .feed .post__head:focus-visible {
@@ -102,6 +102,7 @@
   .feed .post__meta {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 9px;
     font-size: 0.66rem;
     letter-spacing: 0.08em;
@@ -125,7 +126,6 @@
   }
   .feed .post__status--in-progress::before {
     background: var(--hot);
-    animation: feed-pulse 2.2s ease-in-out infinite;
   }
   .feed .post__status--done::before {
     background: var(--cool);
@@ -218,6 +218,7 @@
     flex-wrap: wrap;
     gap: 5px;
     margin-top: 5px;
+    padding-right: 22px; /* room for the +/x in the corner */
   }
   .feed .tag {
     font-size: 0.66rem;
@@ -234,7 +235,7 @@
 
   .feed .post__chev {
     position: absolute;
-    top: 9px;
+    bottom: 8px;
     right: 12px;
     font: 300 1.2rem/1 var(--sans);
     color: var(--dim);
@@ -419,17 +420,11 @@
       transform: translateX(100%);
     }
   }
-  @keyframes feed-pulse {
-    50% {
-      opacity: 0.35;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .feed .post,
     .feed .post__chev {
       transition: none;
     }
-    .feed .post__status--in-progress::before,
     .feed .skel,
     .feed .skel::after {
       animation: none;

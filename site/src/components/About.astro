@@ -1,14 +1,24 @@
 <section class="about" aria-label="About me">
-  <div class="about__card">
-    <h1>Victor de Abreu Campos</h1>
-    <p class="about__role">Software Engineer · MSc in Computer Science</p>
-    <p class="about__interests">Data, machine learning, and game development.</p>
-    <p class="about__place">Based in São Paulo.</p>
-    <p class="about__links">
-      <a href="https://linkedin.com/in/victordeac">LinkedIn</a>
-      <a href="https://github.com/victorac">GitHub</a>
-      <a href="mailto:hello@eovictor.com">hello@eovictor.com</a>
-    </p>
+  <div class="about__stack">
+    <div class="about__card">
+      <h1>Victor de Abreu Campos</h1>
+      <p class="about__role">Software Engineer · MSc in Computer Science</p>
+      <p class="about__interests">Data, machine learning, and game development.</p>
+      <p class="about__place">Based in São Paulo.</p>
+      <p class="about__links">
+        <a href="https://linkedin.com/in/victordeac">LinkedIn</a>
+        <a href="https://github.com/victorac">GitHub</a>
+        <span class="about__copy">
+          <a class="about__email" href="mailto:hello@eovictor.com" title="Click to copy">hello@eovictor.com</a>
+          <span class="about__toast" role="status" aria-live="polite">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <path d="M3 8.6l3.1 3.1L13 4.6"></path>
+            </svg>
+            <span class="about__toast-text"></span>
+          </span>
+        </span>
+      </p>
+    </div>
   </div>
 </section>
 
@@ -28,10 +38,17 @@
     opacity: 0;
     visibility: hidden;
   }
-  .about__card {
-    pointer-events: auto;
+  .about__stack {
     width: min(420px, 100%);
     margin-left: clamp(0px, 7vw, 120px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .about__card {
+    pointer-events: auto;
+    width: 100%;
     padding: 30px 32px 28px;
     background: var(--paper);
     border: 1px solid var(--paper-edge);
@@ -39,6 +56,23 @@
     box-shadow: var(--shadow);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
+    transition:
+      opacity 0.35s ease,
+      transform 0.35s ease;
+  }
+  /* set by the map while someone is dragging it around: the card disappears
+     completely so the map can be seen */
+  /* no text gets selected by a drag */
+  [data-exploring] body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  [data-exploring] .about__card {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(12px);
+    transition-duration: 0.12s;
   }
   .about h1 {
     margin: 0 0 10px;
@@ -76,13 +110,114 @@
   .about__links a:hover {
     border-bottom-color: var(--cool);
   }
+  /* "Copied" confirmation: a small pill that pops up over the email link */
+  .about__copy {
+    position: relative;
+  }
+  .about__toast {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 9px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px 5px 9px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.92);
+    transition:
+      opacity 0.18s ease,
+      transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.35);
+  }
+  .about__toast::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    margin-left: -5px;
+    border: 5px solid transparent;
+    border-top-color: var(--ink);
+    border-bottom: 0;
+  }
+  .about__toast svg {
+    fill: none;
+    stroke: var(--bg);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 16;
+    stroke-dashoffset: 16;
+  }
+  .about__toast.is-on {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  .about__toast.is-on svg {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 0.3s ease 0.1s;
+  }
+  .about__copy:has(.is-on) .about__email {
+    border-bottom-color: var(--cool);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .about__toast,
+    .about__toast.is-on svg {
+      transition: opacity 0.15s;
+    }
+  }
   @media (max-width: 600px) {
     .about {
       align-items: flex-end;
     }
-    .about__card {
+    .about__stack {
       margin-left: 0;
-      padding: 22px 22px 20px;
+    }
+    .about__card {
+      position: relative;
+      padding: 30px 22px 20px;
+      /* the card can be dragged too, so it must not scroll; its text stays selectable */
+      touch-action: none;
+    }
+    /* a small grab handle: the card, and the map behind it, can be dragged */
+    .about__card::before {
+      content: "";
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      width: 38px;
+      height: 4px;
+      margin-left: -19px;
+      border-radius: 2px;
+      background: color-mix(in srgb, var(--ink) 22%, transparent);
     }
   }
 </style>
+
+<script>
+  // Clicking the email copies it and shows a small "Copied" pill over the link
+  // (the link still opens a mail app if copying isn't possible).
+  const email = document.querySelector<HTMLAnchorElement>(".about__email")!;
+  const toast = document.querySelector<HTMLElement>(".about__toast")!;
+  const toastText = toast.querySelector<HTMLElement>(".about__toast-text")!;
+  let hide = 0;
+  email.addEventListener("click", async (e) => {
+    e.preventDefault();
+    try {
+      await navigator.clipboard.writeText(email.textContent!.trim());
+    } catch {
+      location.href = email.href;
+      return;
+    }
+    toastText.textContent = "Copied";
+    toast.classList.add("is-on");
+    clearTimeout(hide);
+    hide = window.setTimeout(() => toast.classList.remove("is-on"), 1800);
+  });
+</script>

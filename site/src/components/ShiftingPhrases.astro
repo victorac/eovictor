@@ -231,13 +231,22 @@ const {
     let phraseIndex = 0;
     let pending: gsap.core.Tween | null = null;
 
+    // Play the phrases through AUTO_LOOPS times (ending back on the first one),
+    // then rest. While the pointer is over the greeting it keeps going again.
+    const AUTO_LOOPS = 2;
+    const autoLimit = phrases.length * AUTO_LOOPS; // phrase changes
+    let changes = 0;
+    let hovering = false;
+
     function scheduleNext() {
+      if (changes >= autoLimit && !hovering) return; // at rest
       let finish = false;
       pending = gsap.delayedCall(2.5, () => {
         if (phraseIndex + 1 >= phrases.length && !infinite) {
           finish = true;
         }
         phraseIndex = (phraseIndex + 1) % phrases.length;
+        changes++;
         cycle(phraseIndex, finish);
       });
     }
@@ -293,6 +302,17 @@ const {
         tl!.to(spans, { opacity: 1, duration: 0.3, stagger: 0.09 }, ">");
       });
     }
+
+    stage.addEventListener("pointerenter", () => {
+      hovering = true;
+      // at rest (nothing playing or queued): start again
+      if (!tl?.isActive() && !pending?.isActive()) scheduleNext();
+    });
+    stage.addEventListener("pointerleave", () => {
+      hovering = false;
+      // after the automatic loops, stop once the current change has finished
+      if (changes >= autoLimit) pending?.kill();
+    });
 
     stage.addEventListener("setalign", (e) => {
       setFinish((e as CustomEvent).detail === "start");
