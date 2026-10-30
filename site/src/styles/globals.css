@@ -6,7 +6,10 @@
   --sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "DM Mono", ui-monospace, Menlo, Consolas, monospace;
 
-  color-scheme: light;
+  /* "light dark" in both themes: every color here is explicit, and declaring
+     dark support is what stops browsers (Brave night mode, Chrome auto-dark)
+     from force-darkening the light theme */
+  color-scheme: light dark;
   --bg: #f4eee2; /* whitewash / sand */
   --sky: #e6eeeb; /* sea haze */
   --ink: #27363d; /* slate */
@@ -42,7 +45,7 @@
 }
 
 :root[data-theme="dark"] {
-  color-scheme: dark;
+  color-scheme: light dark;
   --bg: #111a22; /* harbour at night */
   --sky: #1b2a36;
   --ink: #e8e0d0; /* moonlit sand */
