@@ -8,6 +8,13 @@
      board never scrolls, it flips between pages. -->
 <section class="feed" aria-label="What I'm working on">
   <p class="sr-only" role="status"></p>
+  <!-- shown while pulling down on the first page (touch): pull to re-read the sheet -->
+  <div class="feed__ptr" aria-hidden="true">
+    <svg class="ptr__arrow" viewBox="0 0 16 16" width="14" height="14">
+      <path d="M8 2v11M3.5 8.5L8 13l4.5-4.5"></path>
+    </svg>
+    <span class="ptr__text">Pull to refresh</span>
+  </div>
   <div class="board">
     <div class="feed__cols"></div>
     <p class="feed__empty" hidden>Nothing matches those tags.</p>
@@ -452,6 +459,63 @@
       -webkit-line-clamp: unset;
       line-clamp: unset;
       display: block;
+    }
+  }
+
+  /* pull to refresh */
+  .feed .feed__ptr {
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid var(--paper-edge);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    font: 500 0.78rem / 1 var(--sans);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, calc(var(--pull, 0px) - 46px));
+    will-change: transform, opacity;
+  }
+  .feed .feed__ptr.is-busy,
+  .feed .feed__ptr.is-done {
+    transition:
+      opacity 0.2s ease,
+      transform 0.25s ease;
+  }
+  .feed .ptr__arrow {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.2s ease;
+  }
+  .feed .feed__ptr.is-ready .ptr__arrow {
+    transform: rotate(180deg);
+  }
+  .feed .feed__ptr.is-busy .ptr__arrow,
+  .feed .feed__ptr.is-done .ptr__arrow {
+    display: none;
+  }
+  .feed .feed__ptr.is-busy::before {
+    content: "";
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 2px solid var(--track);
+    border-top-color: var(--hot);
+    animation: ptr-spin 0.8s linear infinite;
+  }
+  @keyframes ptr-spin {
+    to {
+      transform: rotate(360deg);
     }
   }
 
@@ -970,6 +1034,68 @@
     e.preventDefault();
   });
 
+  // ── pull down on the first page to refresh (touch) ────────────────────────
+  // Re-reads the sheet. The page itself is not reloaded: its code only changes
+  // when the site is deployed.
+  const PULL_AT = 70; // px of pull before letting go refreshes
+  const ptr = root.querySelector<HTMLElement>(".feed__ptr")!;
+  const ptrText = ptr.querySelector<HTMLElement>(".ptr__text")!;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let pull = 0;
+  let pulling = false;
+  let armed = false;
+  let refreshing = false;
+
+  function showPull(dy: number) {
+    pull = Math.min(dy, 130);
+    const eased = pull * 0.55; // resistance
+    ptr.style.setProperty("--pull", `${eased}px`);
+    ptr.style.opacity = String(Math.min(1, pull / 50));
+    ptr.classList.toggle("is-ready", pull >= PULL_AT);
+    ptrText.textContent = pull >= PULL_AT ? "Release to refresh" : "Pull to refresh";
+    if (!reduceMotion.matches) gsap.set(cols, { y: eased * 0.5 });
+  }
+  function hidePull() {
+    ptr.style.opacity = "0";
+    ptr.style.setProperty("--pull", "0px");
+    ptr.classList.remove("is-ready", "is-busy", "is-done");
+    gsap.to(cols, { y: 0, duration: reduceMotion.matches ? 0 : 0.3, ease: "power2.out" });
+  }
+
+  async function runRefresh() {
+    refreshing = true;
+    ptr.classList.add("is-busy");
+    ptrText.textContent = "Refreshing…";
+    ptr.style.opacity = "1";
+    ptr.style.setProperty("--pull", "34px");
+    if (!reduceMotion.matches) gsap.to(cols, { y: 18, duration: 0.25 });
+    root.classList.add("is-refreshing");
+    root.setAttribute("aria-busy", "true");
+    status.textContent = "Refreshing…";
+
+    const t0 = performance.now();
+    let result: "updated" | "same" | "failed" = "same";
+    try {
+      result = await refreshNow();
+    } catch (err) {
+      console.warn("feed: couldn't refresh from the sheet:", err);
+      result = "failed";
+    }
+    const wait = 700 - (performance.now() - t0); // long enough to be seen
+    if (wait > 0) await sleep(wait);
+
+    root.classList.remove("is-refreshing");
+    root.removeAttribute("aria-busy");
+    const msg = result === "failed" ? "Couldn't refresh" : result === "updated" ? "Updated" : "Up to date";
+    ptrText.textContent = msg;
+    status.textContent = msg;
+    ptr.classList.remove("is-busy");
+    ptr.classList.add("is-done");
+    await sleep(900);
+    hidePull();
+    refreshing = false;
+  }
+
   let sx = 0;
   let sy = 0;
   window.addEventListener(
@@ -977,12 +1103,45 @@
     (e) => {
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
+      pulling = false;
+      armed = !refreshing && !inAbout() && page === 0 && sy >= board.getBoundingClientRect().top - 40;
     },
     { passive: true },
   );
   window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!armed) return;
+      const dy = e.touches[0].clientY - sy;
+      const dx = e.touches[0].clientX - sx;
+      if (!pulling) {
+        // a clear downward drag starts a pull; anything else is a normal swipe
+        if (dy > 12 && dy > Math.abs(dx) * 1.3) pulling = true;
+        else {
+          if (dy < -8 || Math.abs(dx) > 12) armed = false;
+          return;
+        }
+      }
+      showPull(dy - 12);
+    },
+    { passive: true },
+  );
+  window.addEventListener("touchcancel", () => {
+    if (pulling) hidePull();
+    pulling = false;
+    armed = false;
+  });
+  window.addEventListener(
     "touchend",
     (e) => {
+      if (pulling) {
+        pulling = false;
+        armed = false;
+        if (pull >= PULL_AT) void runRefresh();
+        else hidePull();
+        pull = 0;
+        return; // a pull is not a page swipe
+      }
       if (inAbout()) return;
       const dx = sx - e.changedTouches[0].clientX;
       const dy = sy - e.changedTouches[0].clientY;
@@ -998,6 +1157,19 @@
   const params = new URLSearchParams(location.search);
   const sheetUrl = (import.meta.env.DEV && params.get("sheet")) || SHEET_URL;
   const delay = import.meta.env.DEV ? Number(params.get("delay")) || 0 : 0;
+
+  // re-read the sheet now (used by pull to refresh)
+  async function refreshNow(): Promise<"updated" | "same"> {
+    if (!sheetUrl) return "same"; // nothing to re-read: only the built-in cards
+    if (delay) await sleep(delay);
+    const entries = await loadSheet(sheetUrl);
+    if (!entries.length) throw new Error("the sheet has no usable rows");
+    const sorted = sortFeed(entries);
+    writeCache(sorted);
+    const changed = JSON.stringify(sorted) !== current;
+    render(sorted, changed);
+    return changed ? "updated" : "same";
+  }
 
   if (!sheetUrl) {
     render(fallbackFeed);
