@@ -40,11 +40,30 @@ const trace = (keys: Pt[], x0: number, x1: number, step = 8) => {
 // the area between a profile (top) and the waterline (bottom)
 const land = (top: Pt[], x0: number, x1: number) => {
   const up = trace(top, x0, x1);
-  const down = trace(wl, x0, x1).reverse();
+  const down = wlTrace(x0, x1).reverse();
   return "M" + up.join(" L") + " L" + down.join(" L") + " Z";
 };
 
-const wl: Pt[] = [[0, 214], [400, 213], [800, 208], [1100, 198], [1300, 184], [1440, HORIZON]];
+// the waterline: gentle points and coves, plus a little ripple, so the coast is never a ruled line
+const wl: Pt[] = [
+  [0, 214], [120, 216], [260, 211], [380, 215], [520, 210], [640, 214], [760, 208], [860, 212],
+  [960, 204], [1040, 203], [1100, 195], [1160, 199], [1240, 188], [1300, 190], [1370, 179], [1440, HORIZON],
+];
+const wlAt = (x: number) => at(x, wl) + 1.4 * Math.sin(x * 0.045 + 1) + 0.9 * Math.sin(x * 0.13 + 2);
+const wlTrace = (x0: number, x1: number, step = 8, dy = 0) => {
+  const pts: string[] = [];
+  for (let x = x0; x < x1; x += step) pts.push(`${x} ${(wlAt(x) + dy).toFixed(1)}`);
+  pts.push(`${x1} ${(wlAt(x1) + dy).toFixed(1)}`);
+  return pts;
+};
+// sand: a strip of uneven width just below the waterline
+const sandAt = (x: number) => 1.6 + 1.8 * (0.5 + 0.5 * Math.sin(x * 0.021 + 0.5)) * (0.6 + 0.4 * Math.sin(x * 0.07));
+const beachPath = (() => {
+  const top = wlTrace(0, 1440, 8);
+  const bottom: string[] = [];
+  for (let x = 1440; x >= 0; x -= 8) bottom.push(`${x} ${(wlAt(x) + sandAt(x)).toFixed(1)}`);
+  return "M" + top.join(" L") + " L" + bottom.join(" L") + " Z";
+})();
 const farKeys: Pt[] = [[0, 122], [180, 102], [380, 96], [580, 118], [780, 140], [960, 158], [1150, 169], [1440, HORIZON]];
 const midKeys: Pt[] = [[0, 160], [200, 140], [420, 134], [640, 150], [860, 170], [1050, 184], [1300, 184]];
 const groundKeys: Pt[] = [[0, 192], [300, 186], [560, 190], [800, 196], [1000, 199], [1180, 196]];
@@ -66,11 +85,14 @@ const ridgeMid = canopy(midKeys, 0, 1290, 200, 6, 12);
 const ridgeIsland = canopy(islandKeys, 2000, 2400, 400, 5, 10);
 
 // a clump of trees: three overlapping crowns
-const clump = (x: number, y: number, r: number, s: number): Circle[] => [
-  [x - r * 0.55, y + r * 0.1, r * 0.7, s],
-  [x + r * 0.5, y + r * 0.15, r * 0.65, s],
-  [x, y - r * 0.35, r * 0.8, s],
-];
+const clump = (x: number, y0: number, r: number, s: number): Circle[] => {
+  const y = Math.min(y0, wlAt(x) - r * 0.85); // crowns never hang over the water
+  return [
+    [x - r * 0.55, y + r * 0.1, r * 0.7, s],
+    [x + r * 0.5, y + r * 0.15, r * 0.65, s],
+    [x, y - r * 0.35, r * 0.8, s],
+  ];
+};
 
 // trees scattered over the hillside, between the mid ridge and the ground
 const hillTrees: Circle[] = [];
@@ -94,7 +116,7 @@ clusters.forEach(([cx, n], c) => {
     if (Math.abs(x - churchX) < 26) continue;
     const t = rnd(seed + 9); // 0 = up the slope, 1 = at the water
     const top = at(x, groundKeys) + 4;
-    const y = top + t * (at(x, wl) - 2 - top);
+    const y = top + t * (wlAt(x) - 2 - top);
     houses.push([
       x,
       y,
@@ -112,12 +134,13 @@ const frontTrees: Circle[] = [];
 for (let x = 10, i = 0; x < 1180; x += 30 + rnd(i + 600) * 26, i++) {
   if (Math.abs(x - churchX) < 30) continue;
   const top = at(x, groundKeys) + 6;
-  const bot = at(x, wl) - 2;
+  const bot = wlAt(x) - 2;
   frontTrees.push(...clump(x, top + (0.4 + 0.6 * rnd(i + 700)) * (bot - top), 4 + rnd(i + 800) * 4, Math.floor(rnd(i + 900) * 3)));
 }
 const scrub: Circle[] = [];
-for (let x = 2, i = 0; x < 1300; x += 14 + rnd(i + 1000) * 12, i++) {
-  scrub.push([x, at(x, wl) - 1.5, 2.5 + rnd(i + 1100) * 2.5, 2]);
+for (let x = 2, i = 0; x < 1320; x += 18 + rnd(i + 1000) * 22, i++) {
+  const r = 2.2 + rnd(i + 1100) * 2.2;
+  scrub.push([x, wlAt(x) - r * 0.8, r, 2]);
 }
 
 const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z";
@@ -180,7 +203,7 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
     }
 
     <!-- the white church -->
-    <g transform={`translate(${churchX} ${at(churchX, wl) - 2.5}) scale(0.6)`}>
+    <g transform={`translate(${churchX} ${wlAt(churchX) - 2.5}) scale(0.6)`}>
       <rect class="wall w1" x="-22" y="-32" width="44" height="32"></rect>
       <path class="wall w1" d="M-24 -32 C -24 -40, -11 -40, -9 -46 C -7 -53, 7 -53, 9 -46 C 11 -40, 24 -40, 24 -32 Z"></path>
       <path class="cross" d="M0 -53 V-64 M-4 -60 H4"></path>
@@ -194,7 +217,8 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
     <!-- trees and scrub in front of them, down to the water -->
     {frontTrees.map(([x, y, r, s]) => <circle class={`lf lf${s}`} cx={x.toFixed(1)} cy={y.toFixed(1)} r={r.toFixed(1)}></circle>)}
     {scrub.map(([x, y, r, s]) => <circle class={`lf lf${s}`} cx={x.toFixed(1)} cy={y.toFixed(1)} r={r.toFixed(1)}></circle>)}
-    <path class="sand" d={`M${trace(wl, 0, 1440, 16).join(" L")}`}></path>
+    <path class="sand" d={beachPath}></path>
+    <path class="foam" d={`M${wlTrace(0, 1440, 8, 5).join(" L")}`}></path>
 
     <!-- fishing canoe in the foreground, and a far one -->
     <g transform="translate(1330 252) scale(0.85)">
@@ -310,10 +334,20 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
     fill: color-mix(in srgb, var(--hill-front) 78%, var(--warm));
   }
   .scenery .sand {
+    fill: var(--sand);
+  }
+  /* a faint, broken line of surf just off the beach */
+  .scenery .foam {
     fill: none;
-    stroke: var(--sand);
-    stroke-width: 3;
+    stroke: var(--wall);
+    stroke-width: 1.3;
     stroke-linecap: round;
+    stroke-dasharray: 22 10 7 16 12 9;
+    opacity: 0.55;
+  }
+  [data-theme="dark"] .scenery .foam {
+    stroke: var(--ink);
+    opacity: 0.18;
   }
 
   /* colonial houses: pastel walls, clay-tile roofs, painted doors and windows */
