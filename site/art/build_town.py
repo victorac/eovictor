@@ -422,9 +422,6 @@ def canoe_mesh():
     cone(-1.07, 0, -0.08, 0.012, 0.012, 0.2, "wood", 4)
     cone(1.0, 0, 0.02, 0.012, 0.012, 0.5, "wood", 5)  # lantern pole
     box(1.0, 0, 0.58, 0.065, 0.065, 0.08, "lantern")
-    cone(-0.3, 0, 0.0, 0.085, 0.05, 0.2, "shirt", 6)  # the fisher
-    ball(-0.3, 0, 0.26, 0.05, "skin")
-    cone(-0.3, 0, 0.29, 0.11, 0.02, 0.06, "straw", 8)
     cone(0.32, 0.05, 0.0, 0.07, 0.06, 0.13, "wood", 6)  # bucket
     for k in range(3):
         ball(0.62 + k * 0.13, 0.0, 0.06 + k * 0.05, 0.045, "roof")  # net floats
@@ -443,6 +440,44 @@ for name, x, y, s, flip in (("Canoe", 1330, 252, 0.85, 1), ("CanoeFar", 1820, 20
     o = bpy.data.objects.new(name, cme); col.objects.link(o)
     o.location = world(x, d, 0.0)
     o.scale = (130 * s * d / F / 2.1 * flip, abs(130 * s * d / F / 2.1), abs(130 * s * d / F / 2.1))
+
+
+# ── the fisherman: separate objects, authored in the canoe's own space (the
+# site attaches them to the canoe), so his arms can move on their own ─────────
+def part(name, shapes, loc):
+    bm = bmesh.new()
+    mat_names = []
+    for kind, mat, *a in shapes:
+        if mat not in mat_names:
+            mat_names.append(mat)
+        if kind == "cone":
+            r1, r2, h, z0, seg = a
+            res = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=seg, radius1=r1, radius2=r2, depth=h,
+                                        matrix=Matrix.Translation((0, 0, z0 + h / 2)))
+        else:
+            r, z0 = a
+            res = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r, matrix=Matrix.Translation((0, 0, z0)))
+        for f in {f for v in res["verts"] for f in v.link_faces}:
+            f.material_index = mat_names.index(mat)
+            f.smooth = False
+    o = make_object(name, bm, mat_names, triangulate=False)
+    o.location = loc
+    return o
+
+part("Fisher", [("cone", "shirt", 0.085, 0.05, 0.2, 0.0, 6), ("ball", "skin", 0.05, 0.26),
+                ("cone", "straw", 0.11, 0.02, 0.06, 0.29, 8)], (-0.3, 0, 0))
+# arms hang from the shoulders and swing from there (origin at the shoulder)
+for side, y in (("R", -0.075), ("L", 0.075)):
+    part("Arm" + side, [("cone", "shirt", 0.034, 0.028, 0.1, -0.1, 5), ("cone", "skin", 0.028, 0.022, 0.07, -0.17, 5),
+                        ("ball", "skin", 0.03, -0.18)], (-0.3, y, 0.17))
+# a ring of net floats, radius 1 (the site scales it as the net spreads on the water)
+bm = bmesh.new()
+for k in range(12):
+    a = k * math.pi / 6
+    r = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.12, matrix=Matrix.Translation((math.cos(a), math.sin(a), 0)))
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = 0; f.smooth = False
+net = make_object("Net", bm, ["roof"], triangulate=False)
 
 # the far sail
 bm = bmesh.new()

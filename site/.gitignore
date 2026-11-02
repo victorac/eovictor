@@ -25,3 +25,6 @@ pnpm-debug.log*
 
 # override root data/ ignore for site assets
 !public/data/
+
+# Blender backups
+*.blend1

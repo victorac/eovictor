@@ -295,6 +295,123 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   });
   const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone() }));
 
+  // ── the fisherman ────────────────────────────────────────────────────────
+  // He motors along, stops, lifts the net, casts it toward the viewer so its
+  // floats land on the water, waits, hauls it in, and turns round at either end
+  // of his patch. His arms and net are separate parts of the model, authored in
+  // the canoe's own space, so they simply ride along with the boat.
+  const fisherBody = world.getObjectByName("Fisher");
+  const armR = world.getObjectByName("ArmR");
+  const armL = world.getObjectByName("ArmL");
+  const netObj = world.getObjectByName("Net");
+  const canoe = boats[0];
+  if (canoe) {
+    [fisherBody, armR, armL].forEach((o) => o && canoe.add(o));
+    canoe.rotation.order = "XZY"; // tilt with the water first, then turn about the boat's own upright
+  }
+  if (netObj) {
+    scene.add(netObj);
+    netObj.visible = false;
+  }
+  type Phase = "motor" | "turn" | "ready" | "cast" | "wait" | "haul";
+  const fs = { phase: "motor" as Phase, since: 0, until: 12, fx: 0, dir: 1, heading: 0, last: 0, armR: -0.85, armL: -0.1, lean: 0 };
+  const FX_MIN = -2.4, FX_MAX = 3.2; // his patch, in world units either side of where the canoe starts
+  const NET_SIDE = 1.1; // how far toward the viewer the net lands
+  const go = (phase: Phase, t: number, dur: number) => {
+    fs.phase = phase;
+    fs.since = t;
+    fs.until = dur;
+  };
+  const stepFisher = (t: number) => {
+    const dt = Math.min(0.1, Math.max(0, t - fs.last));
+    fs.last = t;
+    const age = t - fs.since;
+    let tR = -0.85 + Math.sin(t * 2.3) * 0.03; // right hand back on the engine
+    let tL = -0.1;
+    let tLean = 0;
+    switch (fs.phase) {
+      case "motor": {
+        const ease = Math.max(0, Math.min(1, age / 2.5, (fs.until - age) / 2.5));
+        fs.fx += fs.dir * 0.055 * ease * dt;
+        if (age >= fs.until) {
+          const atEnd = (fs.dir > 0 && fs.fx > FX_MAX) || (fs.dir < 0 && fs.fx < FX_MIN);
+          go(atEnd ? "turn" : "ready", t, atEnd ? 4 : 1.8);
+        }
+        break;
+      }
+      case "turn": {
+        const target = fs.dir > 0 ? Math.PI : 0;
+        const u = Math.min(1, age / fs.until);
+        fs.heading = (fs.dir > 0 ? 0 : Math.PI) + (target - (fs.dir > 0 ? 0 : Math.PI)) * (u * u * (3 - 2 * u));
+        if (u >= 1) {
+          fs.dir = -fs.dir;
+          go("motor", t, 9 + Math.random() * 5);
+        }
+        break;
+      }
+      case "ready": // lifts the net
+        tR = tL = 0.7;
+        tLean = -0.08;
+        if (age >= fs.until) go("cast", t, 1.4);
+        break;
+      case "cast": // winds up, then throws
+        if (age < 0.5) {
+          tR = tL = -0.6;
+          tLean = -0.15;
+        } else {
+          tR = tL = 2.1;
+          tLean = 0.22;
+        }
+        if (age >= fs.until) go("wait", t, 8 + Math.random() * 5);
+        break;
+      case "wait":
+        tR = 0.25 + Math.sin(t * 0.9) * 0.05;
+        tL = 0.1;
+        if (age >= fs.until) go("haul", t, 6);
+        break;
+      case "haul": // hand over hand
+        tR = 0.75 + 0.5 * Math.sin(t * 4);
+        tL = 0.75 - 0.5 * Math.sin(t * 4);
+        tLean = 0.1 * Math.sin(t * 4);
+        if (age >= fs.until) go("motor", t, 14 + Math.random() * 12);
+        break;
+    }
+    // arms and body follow their targets smoothly
+    const k = Math.min(1, dt * 7);
+    fs.armR += (tR - fs.armR) * k;
+    fs.armL += (tL - fs.armL) * k;
+    fs.lean += (tLean - fs.lean) * k;
+    if (armR) armR.rotation.z = fs.armR;
+    if (armL) armL.rotation.z = fs.armL;
+    if (fisherBody) fisherBody.rotation.z = fs.lean;
+  };
+  // the net's floats, on the water beside the boat
+  const placeNet = (t: number, bx: number, by: number, bz: number) => {
+    if (!netObj) return;
+    const age = t - fs.since;
+    const show = fs.phase === "cast" ? age > 0.5 : fs.phase === "wait" || fs.phase === "haul";
+    netObj.visible = show;
+    if (!show) return;
+    let x = bx + 0.05, z = bz, y = 0, r = 0.2;
+    if (fs.phase === "cast") {
+      const u = Math.min(1, (age - 0.5) / 0.9);
+      z = bz + NET_SIDE * Math.pow(u, 0.8);
+      y = by + 0.25 + (wave(x, z, t) - by - 0.25) * u + 0.3 * Math.sin(Math.PI * u);
+      r = 0.04 + 0.16 * u;
+    } else if (fs.phase === "wait") {
+      z = bz + NET_SIDE;
+      y = wave(x, z, t) + 0.006;
+      r = 0.2 + 0.012 * Math.sin(t * 1.5);
+    } else {
+      const u = Math.min(1, age / fs.until);
+      z = bz + NET_SIDE * (1 - u * 0.9);
+      y = wave(x, z, t) + 0.006 + 0.05 * u * Math.sin(u * 10);
+      r = 0.2 * (1 - 0.75 * u);
+    }
+    netObj.position.set(x, y, z);
+    netObj.scale.set(r, r, r);
+  };
+
   // a soft reflection under the foreground canoe: a flat patch that is moved
   // with the boat itself, so the two can never disagree
   const reflMat = new ShaderMaterial({
@@ -451,18 +568,20 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       p.rotation.z = palmBase[i].z + Math.sin(t * 0.7 + i * 0.9) * 0.03;
     });
 
+    stepFisher(t);
     boats.forEach((b, i) => {
       const base = boatBase[i];
-      const x = base.p.x + Math.sin(t * 0.04 + i * 2) * (i === 0 ? 0.35 : 0.3);
+      const x = base.p.x + (i === 0 ? fs.fx : Math.sin(t * 0.04 + i * 2) * 0.3);
       const z = base.p.z;
       b.position.set(x, base.p.y + wave(x, z, t), z);
       // rock with the water slope under the hull
       const sl = (wave(x + 0.3, z, t) - wave(x - 0.3, z, t)) / 0.6;
       const sw = (wave(x, z + 0.2, t) - wave(x, z - 0.2, t)) / 0.4;
-      b.rotation.set(base.r.x + sw * 1.2, base.r.y, base.r.z + sl * 1.2);
+      b.rotation.set(base.r.x + sw * 1.2, base.r.y + (i === 0 ? fs.heading : 0), base.r.z + sl * 1.2);
       if (i === 0) {
-        lantern.position.set(x + 0.45, b.position.y + 0.3, z + 0.2);
+        lantern.position.set(x + 0.45 * Math.cos(fs.heading), b.position.y + 0.3, z + 0.2);
         refl.position.set(x, 0.014, z + 0.8);
+        placeNet(t, x, b.position.y, z);
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
