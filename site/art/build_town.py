@@ -437,7 +437,8 @@ def canoe_mesh():
     return me
 
 cme = canoe_mesh()
-for name, x, y, s, flip in (("Canoe", 1330, 252, 0.85, 1), ("Canoe_2", 1820, 206, 0.38, -1)):
+# (not "Canoe_2": three.js names the near canoe's own parts Canoe_1, Canoe_2, ...)
+for name, x, y, s, flip in (("Canoe", 1330, 252, 0.85, 1), ("CanoeFar", 1820, 206, 0.38, -1)):
     d = F * EYE / (y - HZ)
     o = bpy.data.objects.new(name, cme); col.objects.link(o)
     o.location = world(x, d, 0.0)

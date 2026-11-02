@@ -27,7 +27,6 @@ import {
   PointLight,
   Scene,
   ShaderMaterial,
-  Vector2,
   WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -66,9 +65,8 @@ const SEA_VERT = /* glsl */ `
 `;
 
 const SEA_FRAG = /* glsl */ `
-  uniform vec3 uSea, uLine, uHaze;
+  uniform vec3 uSea, uLine, uHaze, uFoam;
   uniform float uTime, uAA, uCamX;
-  uniform vec2 uBoat; // the foreground canoe: world x, depth
   varying vec3 vWorld;
   const float F = ${F}.0;
   const float EYE = ${EYE};
@@ -85,29 +83,46 @@ const SEA_FRAG = /* glsl */ `
     // flat water, a little hazier toward the horizon
     vec3 col = mix(uSea, uHaze, smoothstep(60.0, 1300.0, d) * 0.2);
 
-    // the drawn waves: short wavy strokes, one at most per cell of the drawing
-    float rowH = 24.0, cellW = 160.0;
+    // the drawn waves: short wavy strokes. Each cell of the drawing keeps
+    // giving birth to them: one fades in, drifts a little and fades out, and
+    // the next one appears somewhere else in the cell, with its own length and
+    // phase
+    float rowH = 30.0, cellW = 260.0;
     vec2 id = vec2(floor(sx / cellW), floor((sy - HZ) / rowH));
-    float r1 = h21(id), r2 = h21(id + 17.3), r3 = h21(id + 41.7), r4 = h21(id + 5.9);
-    if (r1 > 0.42 && sy > HZ + 5.0) {
+    float life = 7.0 + 10.0 * h21(id + 3.7);      // seconds, per cell: they never beat together
+    float tt = uTime / life + h21(id + 9.1) * 10.0;
+    float epoch = floor(tt);
+    float age = fract(tt);
+    vec2 ie = id + vec2(epoch * 37.1, epoch * 11.7);
+    float r1 = h21(ie), r2 = h21(ie + 17.3), r3 = h21(ie + 41.7), r4 = h21(ie + 5.9);
+    if (r1 > 0.8 && sy > HZ + 5.0) {
       float near = smoothstep(0.0, 90.0, sy - HZ);
-      float len = mix(24.0, 84.0, near) * (0.7 + 0.3 * r2);
-      float cx = (id.x + 0.5) * cellW + (r3 - 0.5) * (cellW - len - 12.0);
-      float cy = HZ + (id.y + 0.35 + 0.3 * r4) * rowH;
+      float env = sin(3.14159 * age);
+      env *= env;
+      // it swells as it rises, and shrinks as it dies away
+      // most are small, a few are big
+      float size = mix(0.4, 1.8, r2 * r2 * r2);
+      float len = mix(20.0, 70.0, near) * size * (0.55 + 0.45 * env);
+      // and rolls along, toward the viewer
+      float cx = (id.x + 0.5) * cellW + (r3 - 0.5) * (cellW - len - 24.0) + (age - 0.5) * 14.0;
+      float cy = HZ + (id.y + 0.25 + 0.3 * r4) * rowH + (age - 0.5) * 10.0;
       float lx = sx - cx;
-      // swells that slowly roll along the stroke
-      float line = cy + mix(1.0, 2.6, near) * sin(lx * 6.2832 / 64.0 + uTime * 0.5 + r2 * 6.2832);
+      float u = clamp(lx / (len * 0.5), -1.0, 1.0);
+      // the crest bulges up in the middle, with a little ripple along it
+      float arch = mix(1.0, 3.2, near) * (0.5 + 0.5 * size) * (0.4 + 0.6 * env) * (1.0 - u * u);
+      float crestY = cy - arch + 0.5 * sin(lx * 0.2 + uTime * 0.6 + r2 * 6.2832);
       float w = max(1.0, uAA * 0.8);
-      float a = (1.0 - smoothstep(w - uAA, w + uAA, abs(sy - line)))
-              * (1.0 - smoothstep(len * 0.5 - 4.0, len * 0.5, abs(lx)));
-      // each one comes and goes on its own time
-      col = mix(col, uLine, a * (0.5 + 0.5 * sin(uTime * 0.35 + r1 * 40.0)));
+      float ends = 1.0 - smoothstep(len * 0.5 - 4.0, len * 0.5, abs(lx));
+      float crest = (1.0 - smoothstep(w - uAA, w + uAA, abs(sy - crestY))) * ends;
+      // the trough behind it: a fainter, shorter line just below
+      float troughY = crestY + 3.5 + 1.5 * near;
+      float trough = (1.0 - smoothstep(w - uAA, w + uAA, abs(sy - troughY)))
+                   * (1.0 - smoothstep(len * 0.3, len * 0.4, abs(lx)));
+      col = mix(col, uLine, trough * 0.5 * env);
+      col = mix(col, uLine, crest * env);
+      // a touch of foam along the top of the crest, when it is at its height
+      col = mix(col, uFoam, crest * 0.3 * smoothstep(0.35, 0.9, env) * (1.0 - abs(u)));
     }
-
-    // a soft reflection under the canoe
-    vec2 b = vec2((uBoat.x - uCamX) / uBoat.y * F + 1200.0, HZ + F * EYE / uBoat.y + 10.0);
-    float e = length(vec2((sx - b.x) / 62.0, (sy - b.y) / 3.4));
-    col = mix(col, uLine, (1.0 - smoothstep(0.7, 1.0, e)) * 0.5);
 
     // the crisp horizon
     col = mix(col, uLine, 1.0 - smoothstep(173.0, 173.5, sy));
@@ -148,7 +163,8 @@ function readPalette(): Palette {
     foliage: mix(front, cool, 0.22),
     foliage_dark: mix(front, ink, 0.2),
     foliage_warm: mix(front, warm, 0.22),
-    wood: mix(front, ink, 0.62),
+    // dark by day (ink is dark); at night ink is pale, so use very little of it
+    wood: dark ? mix(front, ink, 0.16) : mix(front, ink, 0.62),
     palm: mix(mix(front, cool, 0.35), ink, 0.08),
     hull: dark ? mix(cool, bg, 0.45) : mix(cool, ink, 0.22),
     trim: dark ? mix(cool, bg, 0.45) : wall,
@@ -220,9 +236,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       uSea: { value: new Color() },
       uLine: { value: new Color() },
       uHaze: { value: new Color() },
+      uFoam: { value: new Color() },
       uAA: { value: 1 },
       uCamX: { value: 0 },
-      uBoat: { value: new Vector2(1.2, 16) },
     },
   });
   const sea = new Mesh(seaGeo, seaMat);
@@ -271,12 +287,35 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
 
   const palms = world.children.filter((c) => c.name.startsWith("Palm_"));
   const palmBase = palms.map((p) => p.rotation.clone());
-  const boats = ["Canoe", "Canoe_2", "FarSail"].map((n) => world.getObjectByName(n)).filter(Boolean) as Object3D[];
+  const boats = ["Canoe", "CanoeFar", "FarSail"].map((n) => world.getObjectByName(n)).filter(Boolean) as Object3D[];
   boats.forEach((b, i) => {
     scene.attach(b);
     b.position.y += i === 0 ? 0.04 : 0.03; // ride a little high, so the waves never swallow the hull
   });
   const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone() }));
+
+  // a soft reflection under the foreground canoe: a flat patch that is moved
+  // with the boat itself, so the two can never disagree
+  const reflMat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { uTime: seaMat.uniforms.uTime, uColor: { value: new Color() } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform vec3 uColor;
+      uniform float uTime;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float g = 0.5 + 0.5 * sin(p.x * 9.0 + uTime * 0.9 + sin(p.y * 5.0) * 2.0);
+        float a = (1.0 - smoothstep(0.5, 1.0, length(p))) * 0.8 * smoothstep(0.05, 0.55, g);
+        gl_FragColor = vec4(uColor, a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const refl = new Mesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), reflMat);
+  refl.scale.set(1.3, 1, 0.9);
+  scene.add(refl);
 
   // gulls: a pair of flapping wings, drifting across
   const gullMat = new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.5 });
@@ -310,6 +349,8 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     u.uSea.value.copy(current.sea);
     u.uLine.value.copy(current.sea_line);
     u.uHaze.value.copy(current.haze);
+    u.uFoam.value.copy(current.foam);
+    reflMat.uniforms.uColor.value.copy(current.sea_line);
   };
   apply();
 
@@ -400,7 +441,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       b.rotation.set(base.r.x + sw * 1.2, base.r.y, base.r.z + sl * 1.2);
       if (i === 0) {
         lantern.position.set(x + 0.45, b.position.y + 0.3, z + 0.2);
-        seaMat.uniforms.uBoat.value.set(x, -z);
+        refl.position.set(x, 0.014, z + 0.8);
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
