@@ -1,0 +1,419 @@
+// The coastal backdrop as a real-time 3D scene: models made in Blender
+// (art/build_town.py → art/town.blend → public/scene/town.glb), drawn with three.js.
+//
+// The scene is built from the same numbers as the drawn scenery it replaces
+// (Scenery.astro's SVG), and the camera reproduces that drawing's view: the
+// 2400x300 picture, sliced and anchored at the bottom. So the coast, church,
+// island and boats sit where they were drawn, but it is a real 3D scene.
+//
+// Everything is recoloured from the theme variables, so day and night work as
+// they do for the rest of the page. The sun/moon arc, the light direction and
+// the sea follow the clock.
+
+import {
+  Color,
+  DirectionalLight,
+  DoubleSide,
+  Group,
+  HemisphereLight,
+  Material,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Object3D,
+  PerspectiveCamera,
+  PlaneGeometry,
+  BufferAttribute,
+  PointLight,
+  Scene,
+  ShaderMaterial,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { arcOf } from "./sky";
+
+// shared with art/build_town.py
+const F = 1714; // focal length, in drawing pixels
+const EYE = 0.75; // camera height above the water
+const VB_W = 2400;
+const VB_H = 300;
+const HORIZON = 172; // the drawing's horizon row
+
+// ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
+const amp = (z: number) => 0.035 / (1 + Math.max(-z, 1) * 0.02);
+const wave = (x: number, z: number, t: number) =>
+  amp(z) *
+  (0.55 * Math.sin(2.2 * x + 0.9 * t + 0.5 * z) +
+    0.4 * Math.sin(1.3 * z - 0.7 * t + 0.8 * x) +
+    0.25 * Math.sin(4.1 * x + 1.7 * t - 1.1 * z));
+
+const SEA_VERT = /* glsl */ `
+  uniform float uTime;
+  varying vec3 vWorld;
+  float wave(float x, float z, float t) {
+    float a = 0.035 / (1.0 + max(-z, 1.0) * 0.02);
+    return a * (0.55 * sin(2.2 * x + 0.9 * t + 0.5 * z)
+              + 0.4 * sin(1.3 * z - 0.7 * t + 0.8 * x)
+              + 0.25 * sin(4.1 * x + 1.7 * t - 1.1 * z));
+  }
+  void main() {
+    vec3 p = position;
+    p.y += wave(p.x, p.z, uTime);
+    vWorld = (modelMatrix * vec4(p, 1.0)).xyz;
+    gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+  }
+`;
+
+const SEA_FRAG = /* glsl */ `
+  uniform vec3 uSea, uLine, uHaze, uLight;
+  uniform float uLightAmt;
+  varying vec3 vWorld;
+  void main() {
+    // flat facets, so the water reads as low-poly like the rest
+    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    if (n.y < 0.0) n = -n;
+    float lit = clamp(dot(n, normalize(uLight)) * 0.5 + 0.5, 0.0, 1.0);
+    vec3 col = mix(uSea, uLine, smoothstep(0.6, 1.0, lit) * 0.55 * uLightAmt);
+    // a touch of haze toward the horizon
+    col = mix(col, uHaze, smoothstep(60.0, 650.0, -vWorld.z) * 0.25);
+    gl_FragColor = vec4(col, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+// ── palette from the theme variables ────────────────────────────────────────
+type Palette = Record<string, Color>;
+const mix = (a: Color, b: Color, t: number) => a.clone().lerp(b, t);
+
+function readPalette(): Palette {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n: string) => new Color(cs.getPropertyValue(n).trim() || "#888888");
+  const dark = document.documentElement.dataset.theme === "dark";
+  const wall = v("--wall"), warm = v("--warm"), cool = v("--cool"), hot = v("--hot");
+  const front = v("--hill-front"), ink = v("--ink"), bg = v("--bg");
+  const trim = dark ? mix(cool, bg, 0.55) : mix(cool, ink, 0.28);
+  return {
+    sand: mix(wall, warm, 0.3),
+    hill_front: front,
+    hill_near: v("--hill-near"),
+    hill_far: v("--hill-far"),
+    sea: v("--sea"),
+    sea_line: v("--sea-line"),
+    haze: v("--sky"),
+    wall,
+    wall_warm: mix(wall, warm, 0.26),
+    wall_cool: mix(wall, cool, 0.26),
+    wall_rose: mix(wall, hot, 0.26),
+    roof: v("--roof"),
+    window: v("--window"),
+    trim_1: trim,
+    trim_2: mix(front, ink, 0.3),
+    trim_3: mix(warm, ink, 0.2),
+    foliage: mix(front, cool, 0.22),
+    foliage_dark: mix(front, ink, 0.2),
+    foliage_warm: mix(front, warm, 0.22),
+    wood: mix(front, ink, 0.62),
+    palm: mix(mix(front, cool, 0.35), ink, 0.08),
+    hull: dark ? mix(cool, bg, 0.45) : mix(cool, ink, 0.22),
+    trim: dark ? mix(cool, bg, 0.45) : wall,
+    sail: v("--boat"),
+    lantern: warm,
+    skin: new Color(dark ? "#8a6a56" : "#b8876a"),
+    shirt: hot,
+    straw: mix(warm, wall, 0.5),
+    motor: mix(ink, wall, 0.3),
+    foam: dark ? ink : wall,
+  };
+}
+
+const UNLIT = new Set(["window", "lantern"]); // glowing, not shaded
+const BOTH_SIDES = new Set(["palm", "hull", "wood", "trim", "sail", "foam"]);
+const baseName = (n: string) => n.replace(/\.\d+$/, "");
+
+export interface SceneHandle {
+  /** start/stop drawing (the page hides the backdrop on other views) */
+  setActive(on: boolean): void;
+  dispose(): void;
+}
+
+export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle> {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
+  renderer.setClearColor(0x000000, 0);
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(30, 2, 0.5, 1500);
+
+  // lights
+  const hemi = new HemisphereLight(0xffffff, 0xffffff, 1);
+  const sun = new DirectionalLight(0xffffff, 1);
+  scene.add(hemi, sun, sun.target);
+  const lantern = new PointLight(0xe3b567, 0, 3.5, 2);
+  scene.add(lantern);
+
+  // the sea: a grid fanned out from the camera, fine up close, coarse far away
+  const COLS = 120, ROWS = 70;
+  const pos = new Float32Array((COLS + 1) * (ROWS + 1) * 3);
+  const idx: number[] = [];
+  for (let j = 0; j <= ROWS; j++) {
+    const d = 1.5 * Math.pow(700 / 1.5, j / ROWS);
+    for (let i = 0; i <= COLS; i++) {
+      const x = -500 + (i * (VB_W + 1000)) / COLS; // drawing columns, well past both sides
+      const k = (j * (COLS + 1) + i) * 3;
+      pos[k] = ((x - VB_W / 2) * d) / F;
+      pos[k + 1] = 0;
+      pos[k + 2] = -d;
+    }
+  }
+  for (let j = 0; j < ROWS; j++) {
+    for (let i = 0; i < COLS; i++) {
+      const a = j * (COLS + 1) + i, b = a + 1, c = a + COLS + 1, e = c + 1;
+      idx.push(a, b, c, b, e, c);
+    }
+  }
+  const seaGeo = new PlaneGeometry(1, 1);
+  seaGeo.setAttribute("position", new BufferAttribute(pos, 3));
+  seaGeo.setIndex(idx);
+  seaGeo.deleteAttribute("normal");
+  seaGeo.deleteAttribute("uv");
+  const seaMat = new ShaderMaterial({
+    vertexShader: SEA_VERT,
+    fragmentShader: SEA_FRAG,
+    uniforms: {
+      uTime: { value: 0 },
+      uSea: { value: new Color() },
+      uLine: { value: new Color() },
+      uHaze: { value: new Color() },
+      uLight: { value: new Vector3(0.3, 1, 0.4) },
+      uLightAmt: { value: 1 },
+    },
+  });
+  const sea = new Mesh(seaGeo, seaMat);
+  sea.frustumCulled = false;
+  scene.add(sea);
+
+  // models
+  const gltf = await new GLTFLoader().loadAsync("/scene/town.glb");
+  const world = gltf.scene as Group;
+  scene.add(world);
+
+  const mats = new Map<string, Material>();
+  const forestMats: MeshLambertMaterial[] = [];
+  world.traverse((o: Object3D) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    const list = (Array.isArray(m.material) ? m.material : [m.material]).map((old) => {
+      const name = baseName(old.name);
+      let mat = mats.get(name);
+      if (!mat) {
+        mat = UNLIT.has(name) ? new MeshBasicMaterial() : new MeshLambertMaterial();
+        mat.name = name;
+        if (BOTH_SIDES.has(name)) mat.side = DoubleSide;
+        if (name === "foam") mat.transparent = true;
+        mats.set(name, mat);
+      }
+      return mat;
+    });
+    m.material = Array.isArray(m.material) ? list : list[0];
+    if (m.name === "Forest") list.forEach((x) => forestMats.push(x as MeshLambertMaterial));
+  });
+  const foamMat = mats.get("foam") as MeshLambertMaterial | undefined;
+
+  // the forest sways a little in the wind
+  const windTime = { value: 0 };
+  for (const mat of forestMats) {
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uWind = windTime;
+      s.vertexShader = "uniform float uWind;\n" + s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         transformed.x += 0.012 * sin(uWind * 1.1 + position.x * 7.0 + position.y * 3.0);`,
+      );
+    };
+  }
+
+  const palms = world.children.filter((c) => c.name.startsWith("Palm_"));
+  const palmBase = palms.map((p) => p.rotation.clone());
+  const boats = ["Canoe", "Canoe_2", "FarSail"].map((n) => world.getObjectByName(n)).filter(Boolean) as Object3D[];
+  boats.forEach((b, i) => {
+    scene.attach(b);
+    b.position.y += i === 0 ? 0.04 : 0.03; // ride a little high, so the waves never swallow the hull
+  });
+  const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone() }));
+
+  // gulls: a pair of flapping wings, drifting across
+  const gullMat = new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.5 });
+  const wingGeo = new PlaneGeometry(0.7, 0.2).translate(0.35, 0, 0);
+  const gulls = [
+    { x: 15.8, y: 5.6, z: -90, speed: 0.5 },
+    { x: 19.4, y: 6.6, z: -95, speed: 0.42 },
+    { x: -8, y: 4.9, z: -100, speed: 0.55 },
+  ].map((s, i) => {
+    const g = new Group();
+    const l = new Mesh(wingGeo, gullMat);
+    const r = new Mesh(wingGeo, gullMat);
+    r.rotation.y = Math.PI;
+    g.add(l, r);
+    scene.add(g);
+    return { ...s, g, l, r, i };
+  });
+
+  // ── theme ────────────────────────────────────────────────────────────────
+  let target = readPalette();
+  const current: Palette = Object.fromEntries(Object.entries(target).map(([k, c]) => [k, c.clone()]));
+  let fade = 1;
+  let dark = document.documentElement.dataset.theme === "dark";
+
+  const apply = () => {
+    for (const [name, mat] of mats) {
+      const c = current[name];
+      if (c) (mat as MeshLambertMaterial).color.copy(c);
+    }
+    const u = seaMat.uniforms;
+    u.uSea.value.copy(current.sea);
+    u.uLine.value.copy(current.sea_line);
+    u.uHaze.value.copy(current.haze);
+  };
+  apply();
+
+  const lighting = () => {
+    const { day, t } = arcOf();
+    dark = !day;
+    // light direction follows the sun / moon across the sky
+    const a = Math.PI * t;
+    sun.position.set(-Math.cos(a) * 30, Math.sin(a) * 22 + 4, 10);
+    sun.color.set(day ? "#fff1d6" : "#9db8d8");
+    sun.intensity = day ? 0.85 : 0.35;
+    hemi.color.set(day ? "#ffffff" : "#8fa9c4");
+    hemi.groundColor.set(day ? "#d9e2d4" : "#1b2a36");
+    hemi.intensity = day ? 1.45 : 0.95;
+    seaMat.uniforms.uLight.value.copy(sun.position).normalize();
+    seaMat.uniforms.uLightAmt.value = day ? 1 : 0.55;
+    lantern.intensity = day ? 0 : 2.2;
+  };
+  lighting();
+
+  const themeObserver = new MutationObserver(() => {
+    target = readPalette();
+    fade = 0;
+    lighting();
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const clockTimer = setInterval(lighting, 60_000);
+
+  // ── framing: the drawing's own view ──────────────────────────────────────
+  // an SVG with "xMidYMax slice": scaled until it covers the box, centred
+  // across and anchored at the bottom
+  const frame = () => {
+    const w = canvas.clientWidth || 1;
+    const h = canvas.clientHeight || 1;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setSize(w, h, false);
+    const s = Math.max(w / VB_W, h / VB_H);
+    camera.aspect = w / h;
+    camera.fov = (2 * Math.atan(h / 2 / (F * s)) * 180) / Math.PI;
+    // the horizon row sits (VB_H - HORIZON) drawing units above the bottom
+    const horizonPx = h - (VB_H - HORIZON) * s;
+    camera.setViewOffset(w, h, 0, -(horizonPx - h / 2), w, h);
+    camera.updateProjectionMatrix();
+  };
+  const ro = new ResizeObserver(() => {
+    frame();
+    draw(lastT);
+  });
+  ro.observe(canvas);
+
+  // ── loop ─────────────────────────────────────────────────────────────────
+  let active = true;
+  let raf = 0;
+  let lastT = 0;
+  let lastDraw = 0;
+  const t0 = performance.now();
+
+  function draw(t: number) {
+    lastT = t;
+    // theme cross-fade
+    if (fade < 1) {
+      fade = Math.min(1, fade + 0.04);
+      for (const k of Object.keys(current)) current[k].lerp(target[k], 0.12 + fade * 0.3);
+      apply();
+    }
+    seaMat.uniforms.uTime.value = t;
+    windTime.value = t;
+
+    // standing on a pier: the slightest sway
+    camera.position.set(Math.sin(t * 0.05) * 0.18, EYE, 0);
+    camera.lookAt(camera.position.x, EYE, -10);
+
+    if (foamMat) foamMat.opacity = (dark ? 0.2 : 0.6) * (0.65 + 0.35 * Math.sin(t * 0.9));
+
+    palms.forEach((p, i) => {
+      p.rotation.x = palmBase[i].x + Math.sin(t * 0.9 + i * 1.7) * 0.025;
+      p.rotation.z = palmBase[i].z + Math.sin(t * 0.7 + i * 0.9) * 0.03;
+    });
+
+    boats.forEach((b, i) => {
+      const base = boatBase[i];
+      const x = base.p.x + Math.sin(t * 0.04 + i * 2) * (i === 0 ? 0.35 : 0.3);
+      const z = base.p.z;
+      b.position.set(x, base.p.y + wave(x, z, t), z);
+      // rock with the water slope under the hull
+      const sl = (wave(x + 0.3, z, t) - wave(x - 0.3, z, t)) / 0.6;
+      const sw = (wave(x, z + 0.2, t) - wave(x, z - 0.2, t)) / 0.4;
+      b.rotation.set(base.r.x + sw * 1.2, base.r.y, base.r.z + sl * 1.2);
+      if (i === 0) {
+        lantern.position.set(x + 0.45, b.position.y + 0.3, z + 0.2);
+      }
+    });
+    if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
+
+    gulls.forEach((s) => {
+      const span = 90;
+      const x = ((((s.x + t * s.speed) % span) + span) % span) - span / 2;
+      s.g.position.set(x, s.y + Math.sin(t * 0.8 + s.i) * 0.25, s.z);
+      const f = Math.sin(t * 6 + s.i * 2) * 0.55;
+      s.l.rotation.z = f;
+      s.r.rotation.z = -f;
+      s.g.visible = !dark;
+      gullMat.color.copy(current.wall).multiplyScalar(0.35);
+    });
+
+    renderer.render(scene, camera);
+  }
+
+  function loop(now: number) {
+    raf = requestAnimationFrame(loop);
+    if (now - lastDraw < 33) return; // ~30fps is plenty, and kinder to batteries
+    lastDraw = now;
+    draw((now - t0) / 1000);
+  }
+
+  const start = () => {
+    if (!active || document.hidden || raf || reduced) return;
+    raf = requestAnimationFrame(loop);
+  };
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  };
+  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+
+  frame();
+  draw(0);
+  start();
+
+  return {
+    setActive(on) {
+      active = on;
+      on ? start() : stop();
+    },
+    dispose() {
+      stop();
+      ro.disconnect();
+      themeObserver.disconnect();
+      clearInterval(clockTimer);
+      renderer.dispose();
+    },
+  };
+}
