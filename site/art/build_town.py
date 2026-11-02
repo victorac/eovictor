@@ -371,7 +371,7 @@ def palm_mesh(seed):
     bm.to_mesh(me); bm.free()
     return me
 
-PALMS = [150, 330, 470, 590, 700, 905, 1010, 1100]
+PALMS = []  # none for now: [150, 330, 470, 590, 700, 905, 1010, 1100]
 for i, x in enumerate(PALMS):
     d, p = depth_at_screen(x, wl_at(x) - 0.5)
     h = (34 + 12 * rnd(i + 2000)) * d / F  # about as tall as the houses' roofs
@@ -448,7 +448,7 @@ bm = bmesh.new()
 def sail_poly(pts, mat, M):
     f = bm.faces.new([bm.verts.new(M @ Vector(p)) for p in pts]); f.material_index = ["sail", "wood"].index(mat); f.smooth = False
 sd = F * EYE / (190 - HZ)
-M = Matrix.Translation(world(2140, sd, 0)) @ Matrix.Scale(0.5 * sd / F, 4)
+M = Matrix.Scale(0.5 * sd / F, 4)  # built around its own origin, so it can rock in place
 sail_poly([(0, 0, 0), (22, 0, 4), (0, 0, 34)], "sail", M)
 sail_poly([(0, 0, 0), (0, 0, 34), (22, 0, 4)], "sail", M)
 sail_poly([(-3, 0, 0), (-3, 0, 24), (-18, 0, 2)], "sail", M)
@@ -459,6 +459,7 @@ sail_poly([(-20, 3, 0), (-20, -3, 0), (-14, -3, -7), (-14, 3, -7)], "wood", M)
 sail_poly([(26, -3, 0), (26, 3, 0), (20, 3, -7), (20, -3, -7)], "wood", M)
 sail_poly([(-20, -3, 0), (26, -3, 0), (26, 3, 0), (-20, 3, 0)], "wood", M)
 far_sail = make_object("FarSail", bm, ["sail", "wood"])
+far_sail.location = world(2140, sd, 0)
 
 # ── preview camera, matching the site's ──────────────────────────────────────
 cam = bpy.data.objects["PreviewCam"]
