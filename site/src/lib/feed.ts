@@ -3,7 +3,7 @@
 // Every entry is plain text; nothing from the sheet is ever used as HTML.
 
 export type Kind = "project" | "book" | "language";
-export type Status = "in-progress" | "done" | "paused";
+export type Status = "in-progress" | "done" | "paused" | "learning" | "reading";
 
 export interface FeedEntry {
   kind: Kind;
