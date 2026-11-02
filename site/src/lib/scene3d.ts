@@ -24,6 +24,7 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   BufferAttribute,
+  BufferGeometry,
   PointLight,
   Scene,
   ShaderMaterial,
@@ -290,7 +291,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   const boats = ["Canoe", "CanoeFar", "FarSail"].map((n) => world.getObjectByName(n)).filter(Boolean) as Object3D[];
   boats.forEach((b, i) => {
     scene.attach(b);
-    b.position.y += i === 0 ? 0.04 : 0.03; // ride a little high, so the waves never swallow the hull
+    b.position.y += [0.04, 0.03, 0.1][i] ?? 0.03; // ride a little high, so the waves never swallow the hull (the sailboat's hull hangs below its origin)
   });
   const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone() }));
 
@@ -317,21 +318,41 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   refl.scale.set(1.3, 1, 0.9);
   scene.add(refl);
 
-  // gulls: a pair of flapping wings, drifting across
-  const gullMat = new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.5 });
-  const wingGeo = new PlaneGeometry(0.7, 0.2).translate(0.35, 0, 0);
+  // gulls: the drawing's little "m" shape, two curved wings that flap as they
+  // drift across. One ribbon each; its points are bent every frame.
+  const gullMat = new MeshBasicMaterial({ side: DoubleSide, transparent: true, opacity: 0.55 });
+  const GULL_N = 10; // segments per wing
+  const gullIndex: number[] = [];
+  for (let i = 0; i < GULL_N * 2; i++) {
+    const a = i * 2;
+    gullIndex.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const bendGull = (geo: BufferGeometry, flap: number) => {
+    const pos = geo.attributes.position as BufferAttribute;
+    for (let i = 0; i <= GULL_N * 2; i++) {
+      const x = (i / GULL_N - 1) * 0.7; // -0.7 … 0.7: tip to tip
+      const u = Math.abs(x) / 0.7;
+      // each wing arcs up and out and then dips at the tip; flap swings it
+      const y = (0.12 + 0.18 * flap) * Math.sin(Math.PI * u * 0.9) - 0.1 * flap * u * u;
+      const th = 0.03 + 0.03 * (1 - u);
+      pos.setXYZ(i * 2, x, y + th, 0);
+      pos.setXYZ(i * 2 + 1, x, y - th, 0);
+    }
+    pos.needsUpdate = true;
+  };
   const gulls = [
     { x: 15.8, y: 5.6, z: -90, speed: 0.5 },
     { x: 19.4, y: 6.6, z: -95, speed: 0.42 },
     { x: -8, y: 4.9, z: -100, speed: 0.55 },
   ].map((s, i) => {
-    const g = new Group();
-    const l = new Mesh(wingGeo, gullMat);
-    const r = new Mesh(wingGeo, gullMat);
-    r.rotation.y = Math.PI;
-    g.add(l, r);
+    const geo = new BufferGeometry();
+    geo.setAttribute("position", new BufferAttribute(new Float32Array((GULL_N * 2 + 1) * 2 * 3), 3));
+    geo.setIndex(gullIndex);
+    bendGull(geo, 0);
+    const g = new Mesh(geo, gullMat);
+    g.frustumCulled = false;
     scene.add(g);
-    return { ...s, g, l, r, i };
+    return { ...s, g, geo, i };
   });
 
   // ── theme ────────────────────────────────────────────────────────────────
@@ -450,9 +471,10 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       const span = 90;
       const x = ((((s.x + t * s.speed) % span) + span) % span) - span / 2;
       s.g.position.set(x, s.y + Math.sin(t * 0.8 + s.i) * 0.25, s.z);
-      const f = Math.sin(t * 6 + s.i * 2) * 0.55;
-      s.l.rotation.z = f;
-      s.r.rotation.z = -f;
+      // a few quick beats, then a glide
+      const beat = Math.sin(t * 4.5 + s.i * 2);
+      const glide = 0.5 + 0.5 * Math.sin(t * 0.35 + s.i * 1.7);
+      bendGull(s.geo, glide > 0.45 ? beat : 0.2 + 0.1 * beat);
       s.g.visible = !dark;
       gullMat.color.copy(current.wall).multiplyScalar(0.35);
     });
