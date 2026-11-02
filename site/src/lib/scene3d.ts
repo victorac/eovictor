@@ -27,7 +27,7 @@ import {
   PointLight,
   Scene,
   ShaderMaterial,
-  Vector3,
+  Vector2,
   WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -41,7 +41,7 @@ const VB_H = 300;
 const HORIZON = 172; // the drawing's horizon row
 
 // ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
-const amp = (z: number) => 0.035 / (1 + Math.max(-z, 1) * 0.02);
+const amp = (z: number) => 0.014 / (1 + Math.max(-z, 1) * 0.02);
 const wave = (x: number, z: number, t: number) =>
   amp(z) *
   (0.55 * Math.sin(2.2 * x + 0.9 * t + 0.5 * z) +
@@ -52,7 +52,7 @@ const SEA_VERT = /* glsl */ `
   uniform float uTime;
   varying vec3 vWorld;
   float wave(float x, float z, float t) {
-    float a = 0.035 / (1.0 + max(-z, 1.0) * 0.02);
+    float a = 0.014 / (1.0 + max(-z, 1.0) * 0.02);
     return a * (0.55 * sin(2.2 * x + 0.9 * t + 0.5 * z)
               + 0.4 * sin(1.3 * z - 0.7 * t + 0.8 * x)
               + 0.25 * sin(4.1 * x + 1.7 * t - 1.1 * z));
@@ -66,17 +66,52 @@ const SEA_VERT = /* glsl */ `
 `;
 
 const SEA_FRAG = /* glsl */ `
-  uniform vec3 uSea, uLine, uHaze, uLight;
-  uniform float uLightAmt;
+  uniform vec3 uSea, uLine, uHaze;
+  uniform float uTime, uAA, uCamX;
+  uniform vec2 uBoat; // the foreground canoe: world x, depth
   varying vec3 vWorld;
+  const float F = ${F}.0;
+  const float EYE = ${EYE};
+  const float HZ = ${HORIZON}.0;
+
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
   void main() {
-    // flat facets, so the water reads as low-poly like the rest
-    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    if (n.y < 0.0) n = -n;
-    float lit = clamp(dot(n, normalize(uLight)) * 0.5 + 0.5, 0.0, 1.0);
-    vec3 col = mix(uSea, uLine, smoothstep(0.6, 1.0, lit) * 0.55 * uLightAmt);
-    // a touch of haze toward the horizon
-    col = mix(col, uHaze, smoothstep(60.0, 650.0, -vWorld.z) * 0.25);
+    // where this bit of water is on the original drawing (a 2400 x 300 view)
+    float d = max(-vWorld.z, 0.5);
+    float sx = (vWorld.x - uCamX) / d * F + 1200.0;
+    float sy = HZ + F * EYE / d;
+
+    // flat water, a little hazier toward the horizon
+    vec3 col = mix(uSea, uHaze, smoothstep(60.0, 1300.0, d) * 0.2);
+
+    // the drawn waves: short wavy strokes, one at most per cell of the drawing
+    float rowH = 24.0, cellW = 160.0;
+    vec2 id = vec2(floor(sx / cellW), floor((sy - HZ) / rowH));
+    float r1 = h21(id), r2 = h21(id + 17.3), r3 = h21(id + 41.7), r4 = h21(id + 5.9);
+    if (r1 > 0.42 && sy > HZ + 5.0) {
+      float near = smoothstep(0.0, 90.0, sy - HZ);
+      float len = mix(24.0, 84.0, near) * (0.7 + 0.3 * r2);
+      float cx = (id.x + 0.5) * cellW + (r3 - 0.5) * (cellW - len - 12.0);
+      float cy = HZ + (id.y + 0.35 + 0.3 * r4) * rowH;
+      float lx = sx - cx;
+      // swells that slowly roll along the stroke
+      float line = cy + mix(1.0, 2.6, near) * sin(lx * 6.2832 / 64.0 + uTime * 0.5 + r2 * 6.2832);
+      float w = max(1.0, uAA * 0.8);
+      float a = (1.0 - smoothstep(w - uAA, w + uAA, abs(sy - line)))
+              * (1.0 - smoothstep(len * 0.5 - 4.0, len * 0.5, abs(lx)));
+      // each one comes and goes on its own time
+      col = mix(col, uLine, a * (0.5 + 0.5 * sin(uTime * 0.35 + r1 * 40.0)));
+    }
+
+    // a soft reflection under the canoe
+    vec2 b = vec2((uBoat.x - uCamX) / uBoat.y * F + 1200.0, HZ + F * EYE / uBoat.y + 10.0);
+    float e = length(vec2((sx - b.x) / 62.0, (sy - b.y) / 3.4));
+    col = mix(col, uLine, (1.0 - smoothstep(0.7, 1.0, e)) * 0.5);
+
+    // the crisp horizon
+    col = mix(col, uLine, 1.0 - smoothstep(173.0, 173.5, sy));
+
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
@@ -143,7 +178,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
-  const camera = new PerspectiveCamera(30, 2, 0.5, 1500);
+  const camera = new PerspectiveCamera(30, 2, 0.5, 3000);
 
   // lights
   const hemi = new HemisphereLight(0xffffff, 0xffffff, 1);
@@ -153,11 +188,11 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   scene.add(lantern);
 
   // the sea: a grid fanned out from the camera, fine up close, coarse far away
-  const COLS = 120, ROWS = 70;
+  const COLS = 120, ROWS = 80;
   const pos = new Float32Array((COLS + 1) * (ROWS + 1) * 3);
   const idx: number[] = [];
   for (let j = 0; j <= ROWS; j++) {
-    const d = 1.5 * Math.pow(700 / 1.5, j / ROWS);
+    const d = 1.5 * Math.pow(1500 / 1.5, j / ROWS);
     for (let i = 0; i <= COLS; i++) {
       const x = -500 + (i * (VB_W + 1000)) / COLS; // drawing columns, well past both sides
       const k = (j * (COLS + 1) + i) * 3;
@@ -185,8 +220,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       uSea: { value: new Color() },
       uLine: { value: new Color() },
       uHaze: { value: new Color() },
-      uLight: { value: new Vector3(0.3, 1, 0.4) },
-      uLightAmt: { value: 1 },
+      uAA: { value: 1 },
+      uCamX: { value: 0 },
+      uBoat: { value: new Vector2(1.2, 16) },
     },
   });
   const sea = new Mesh(seaGeo, seaMat);
@@ -288,8 +324,6 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     hemi.color.set(day ? "#ffffff" : "#8fa9c4");
     hemi.groundColor.set(day ? "#d9e2d4" : "#1b2a36");
     hemi.intensity = day ? 1.45 : 0.95;
-    seaMat.uniforms.uLight.value.copy(sun.position).normalize();
-    seaMat.uniforms.uLightAmt.value = day ? 1 : 0.55;
     lantern.intensity = day ? 0 : 2.2;
   };
   lighting();
@@ -316,6 +350,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     // the horizon row sits (VB_H - HORIZON) drawing units above the bottom
     const horizonPx = h - (VB_H - HORIZON) * s;
     camera.setViewOffset(w, h, 0, -(horizonPx - h / 2), w, h);
+    seaMat.uniforms.uAA.value = 1 / (s * renderer.getPixelRatio());
     camera.updateProjectionMatrix();
   };
   const ro = new ResizeObserver(() => {
@@ -345,6 +380,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     // standing on a pier: the slightest sway
     camera.position.set(Math.sin(t * 0.05) * 0.18, EYE, 0);
     camera.lookAt(camera.position.x, EYE, -10);
+    seaMat.uniforms.uCamX.value = camera.position.x;
 
     if (foamMat) foamMat.opacity = (dark ? 0.2 : 0.6) * (0.65 + 0.35 * Math.sin(t * 0.9));
 
@@ -364,6 +400,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       b.rotation.set(base.r.x + sw * 1.2, base.r.y, base.r.z + sl * 1.2);
       if (i === 0) {
         lantern.position.set(x + 0.45, b.position.y + 0.3, z + 0.2);
+        seaMat.uniforms.uBoat.value.set(x, -z);
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
