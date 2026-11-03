@@ -35,7 +35,7 @@ COLORS = {
     "roof": "#c4694f", "window": "#8fadb8", "trim_1": "#5f8591", "trim_2": "#7a8f74", "trim_3": "#b9945a",
     "foliage": "#8fae8a", "foliage_dark": "#7c9b7a", "foliage_warm": "#a3b286",
     "wood": "#7a6a55", "palm": "#6f9a74", "hull": "#3d6f7d", "sail": "#fcf8ee", "lantern": "#e3b567",
-    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee",
+    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee", "fish": "#5a7a85",
 }
 
 # ── the drawing's own functions ───────────────────────────────────────────────
@@ -130,7 +130,7 @@ for name, hx in COLORS.items():
     b.inputs["Roughness"].default_value = 1.0
     m.diffuse_color = hexcol(hx)
     mats[name] = m
-for n in ("palm", "hull", "wood", "sail", "foam"):
+for n in ("palm", "hull", "wood", "sail", "foam", "fish"):
     mats[n].use_backface_culling = False
 
 def make_object(name, bm, mat_names, triangulate=True):
@@ -479,6 +479,21 @@ for k in range(12):
         f.material_index = 0; f.smooth = False
 net = make_object("Net", bm, ["roof"], triangulate=False)
 
+
+
+# ── a small fish, seen from the side: nose along +x, flat across y, height in
+# z. The site draws many of them (one shared mesh), swimming along the water. ──
+bm = bmesh.new()
+res = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0, matrix=Matrix.Diagonal((0.5, 0.11, 0.15, 1)))
+for f in {f for v in res["verts"] for f in v.link_faces}:
+    f.material_index = 0; f.smooth = False
+def fin(pts):
+    f = bm.faces.new([bm.verts.new(p) for p in pts]); f.material_index = 0; f.smooth = False
+fin([(-0.42, 0, 0), (-0.8, 0, 0.24), (-0.8, 0, -0.24)])      # tail
+fin([(0.02, 0, 0.14), (0.14, 0, 0.32), (-0.22, 0, 0.12)])    # dorsal
+fin([(0.1, 0, -0.12), (0.0, 0, -0.26), (-0.16, 0, -0.1)])    # belly
+fin([(0.2, 0, -0.04), (0.02, 0.02, -0.18), (0.0, 0, -0.04)])  # pectoral
+make_object("Fish", bm, ["fish"], triangulate=False)
 
 # the far sail
 bm = bmesh.new()
