@@ -290,24 +290,6 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
   [data-view="about"] .scenery {
     opacity: 0;
   }
-  /* the Bay view: the canvas takes the mouse and touch, to pan and zoom */
-  [data-view="bay"] .scene3d {
-    pointer-events: auto;
-    touch-action: none;
-    cursor: grab;
-  }
-  [data-view="bay"] .scene3d:active {
-    cursor: grabbing;
-  }
-  /* the sun and moon on the page cannot follow a zoom, so they step aside while zoomed in */
-  .scenery .orb,
-  .scenery .stars {
-    transition: opacity 0.6s ease;
-  }
-  .scenery[data-zoomed] .orb,
-  .scenery[data-zoomed] .stars {
-    opacity: 0 !important;
-  }
   /* nothing to animate while it is faded out (and the map is busy) */
   [data-view="about"] .scenery *,
   [data-view="about"] .scenery .stars {
@@ -583,11 +565,7 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
       const { mountScene } = await import("../lib/scene3d");
       const scene = await mountScene(canvas);
       root.dataset["3d"] = "on";
-      const sync = () => {
-        const view = document.documentElement.dataset.view;
-        scene.setActive(view !== "about");
-        scene.setBay(view === "bay"); // the explore view: a camera you can move
-      };
+      const sync = () => scene.setActive(document.documentElement.dataset.view !== "about");
       new MutationObserver(sync).observe(document.documentElement, {
         attributes: true,
         attributeFilter: ["data-view"],

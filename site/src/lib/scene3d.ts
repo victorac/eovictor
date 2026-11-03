@@ -194,9 +194,6 @@ const baseName = (n: string) => n.replace(/\.\d+$/, "");
 export interface SceneHandle {
   /** start/stop drawing (the page hides the backdrop on other views) */
   setActive(on: boolean): void;
-  /** the Bay view: the whole scene, with a camera you can move */
-  setBay(on: boolean): void;
-  setPreset(name: string): void;
   dispose(): void;
 }
 
@@ -730,8 +727,6 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       personDummy.updateMatrix();
       peopleMeshes.forEach((im) => im.setMatrixAt(i, personDummy.matrix));
     });
-    const p0 = ps[0];
-    followPt = p0 && p0.visible ? { x: p0.x, y: p0.y, z: p0.z } : null;
     peopleMeshes.forEach((im) => {
       im.count = ps.length;
       im.instanceMatrix.needsUpdate = true;
@@ -789,7 +784,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   // an SVG with "xMidYMax slice": scaled until it covers the box, centred
   // across and anchored at the bottom
   const phone = matchMedia("(max-width: 600px)");
-  const view = { w: 1, h: 1, s: 1, horizonPx: 1, bandS: 1 };
+  const view = { w: 1, h: 1, s: 1, horizonPx: 1 };
   let panNow = 1200; // which drawing column the camera is centred on
   let panTo = 1200;
   // On a phone only part of the scene fits; as the feed is paged, the camera
@@ -803,10 +798,8 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     return Math.max(visible / 2, Math.min(VB_W - visible / 2, 560 + (2010 - 560) * p));
   };
   const applyView = () => {
-    camera.fov = (2 * Math.atan(view.h / 2 / (F * view.s)) * 180) / Math.PI;
     camera.setViewOffset(view.w, view.h, (panNow - VB_W / 2) * view.s, -(view.horizonPx - view.h / 2), view.w, view.h);
     camera.updateProjectionMatrix();
-    seaMat.uniforms.uAA.value = 1 / (view.s * renderer.getPixelRatio());
   };
   const frame = () => {
     const w = canvas.clientWidth || 1;
@@ -818,153 +811,13 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     const bandH = Math.min(250, Math.max(150, innerHeight * 0.24));
     const s = Math.max(w / VB_W, bandH / VB_H);
     camera.aspect = w / h;
+    camera.fov = (2 * Math.atan(h / 2 / (F * s)) * 180) / Math.PI;
     // the horizon row sits (VB_H - HORIZON) drawing units above the bottom
-    Object.assign(view, { w, h, s, bandS: s, horizonPx: h - (VB_H - HORIZON) * s });
+    Object.assign(view, { w, h, s, horizonPx: h - (VB_H - HORIZON) * s });
     panTo = panNow = feedPan();
-    if (!bayOn) applyView();
-  };
-  // ── the Bay view: a camera you can move ──────────────────────────────────
-  // The scene is one pinhole camera, so "where it looks" is just three numbers in
-  // the drawing's own terms: the column and the row at the middle of the screen,
-  // and the scale (pixels per drawing unit). Presets glide there; dragging and
-  // zooming move it directly.
-  let bayOn = false; // the explore view is showing (also while it glides back out)
-  let leaving = false;
-  let follow = false; // following the fisherman
-  const bayCam = { cx: 1200, cy: 190, s: 1 };
-  const bayGoal = { cx: 1200, cy: 190, s: 1 };
-  let followPt: { x: number; y: number; z: number } | null = null; // the fisherman, when he is ashore
-  const announce = (name: string) => window.dispatchEvent(new CustomEvent("bay:state", { detail: name }));
-  const bandCam = () => ({
-    cx: feedPan(),
-    s: view.bandS,
-    cy: HORIZON + (view.h / 2 - (view.h - (VB_H - HORIZON) * view.bandS)) / view.bandS,
-  });
-  const PRESETS: Record<string, () => { cx: number; cy: number; s: number }> = {
-    bay: () => ({ cx: 1200, cy: 180, s: Math.max(view.w / VB_W, view.h / 330) }),
-    village: () => ({ cx: 760, cy: 196, s: Math.max(view.w / 640, 1.1) }),
-    harbour: () => ({ cx: 775, cy: 205, s: Math.max(view.w / 300, 1.8) }),
-    fields: () => ({ cx: 330, cy: 178, s: Math.max(view.w / 420, 1.3) }),
-    follow: () => ({ cx: 1200, cy: 220, s: Math.max(view.w / 240, 2.2) }),
-  };
-  const setPreset = (name: string) => {
-    if (!PRESETS[name]) return;
-    follow = name === "follow";
-    Object.assign(bayGoal, PRESETS[name]());
-    announce(name);
-  };
-  const setBay = (on: boolean) => {
-    if (on === bayOn && on !== leaving) return;
-    if (on) {
-      leaving = false;
-      if (!bayOn) Object.assign(bayCam, bandCam());
-      bayOn = true;
-      setPreset("village");
-    } else if (bayOn) {
-      leaving = true; // glide back to the backdrop's view, then hand over
-      follow = false;
-      Object.assign(bayGoal, bandCam());
-    }
-  };
-  const followScreen = () => {
-    const p = followPt ?? { x: fs.x, y: 0.1, z: fs.z }; // in the boat, or at the mooring
-    const d = -p.z;
-    if (d < 1) return null;
-    return { x: ((p.x - camera.position.x) / d) * F + VB_W / 2, y: HORIZON + (F * (EYE - p.y)) / d };
-  };
-  const clampGoal = () => {
-    const minS = PRESETS.bay().s * 0.85;
-    bayGoal.s = Math.min(14, Math.max(minS, bayGoal.s));
-    bayGoal.cx = Math.min(2500, Math.max(-100, bayGoal.cx));
-    bayGoal.cy = Math.min(320, Math.max(20, bayGoal.cy));
-    Object.assign(bayCam, { s: Math.min(14, Math.max(minS, bayCam.s)), cx: Math.min(2500, Math.max(-100, bayCam.cx)), cy: Math.min(320, Math.max(20, bayCam.cy)) });
-  };
-  const stepBay = (dt: number) => {
-    if (follow && !leaving) {
-      const f = followScreen();
-      if (f) {
-        bayGoal.cx = f.x;
-        bayGoal.cy = f.y - 4;
-      }
-    }
-    const k = Math.min(1, dt * (follow ? 4 : 3));
-    bayCam.cx += (bayGoal.cx - bayCam.cx) * k;
-    bayCam.cy += (bayGoal.cy - bayCam.cy) * k;
-    bayCam.s = Math.exp(Math.log(bayCam.s) + (Math.log(bayGoal.s) - Math.log(bayCam.s)) * k);
-    view.s = bayCam.s;
-    view.horizonPx = view.h / 2 + (HORIZON - bayCam.cy) * bayCam.s;
-    panNow = bayCam.cx;
+    seaMat.uniforms.uAA.value = 1 / (s * renderer.getPixelRatio());
     applyView();
-    // the sun and moon on the page cannot follow a zoom, so they step aside
-    (canvas.parentElement as HTMLElement).dataset.zoomed = bayCam.s > view.bandS * 1.25 ? "1" : "";
-    if (leaving && Math.abs(Math.log(bayCam.s / bayGoal.s)) < 0.01 && Math.abs(bayCam.cx - bayGoal.cx) < 2) {
-      bayOn = false;
-      leaving = false;
-      delete (canvas.parentElement as HTMLElement).dataset.zoomed;
-      frame();
-    }
   };
-  // dragging, wheel and pinch (only while the Bay view is showing)
-  const ptrs = new Map<number, { x: number; y: number }>();
-  const zoomAt = (px: number, py: number, f: number) => {
-    const wx = bayCam.cx + (px - view.w / 2) / bayCam.s;
-    const wy = bayCam.cy + (py - view.h / 2) / bayCam.s;
-    const ns = bayCam.s * f;
-    bayGoal.s = ns;
-    bayCam.s = ns;
-    bayGoal.cx = bayCam.cx = wx - (px - view.w / 2) / ns;
-    bayGoal.cy = bayCam.cy = wy - (py - view.h / 2) / ns;
-    clampGoal();
-  };
-  const free = () => {
-    if (follow) {
-      follow = false;
-      announce("free");
-    }
-  };
-  const onDown = (e: PointerEvent) => {
-    if (!bayOn || leaving) return;
-    canvas.setPointerCapture(e.pointerId);
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    free();
-  };
-  const onMove = (e: PointerEvent) => {
-    const prev = ptrs.get(e.pointerId);
-    if (!prev || !bayOn) return;
-    const cur = { x: e.clientX, y: e.clientY };
-    if (ptrs.size === 1) {
-      bayGoal.cx = bayCam.cx -= (cur.x - prev.x) / bayCam.s;
-      bayGoal.cy = bayCam.cy -= (cur.y - prev.y) / bayCam.s;
-      clampGoal();
-    } else if (ptrs.size === 2) {
-      const other = [...ptrs.entries()].find(([id]) => id !== e.pointerId)![1];
-      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y) || 1;
-      const d1 = Math.hypot(cur.x - other.x, cur.y - other.y) || 1;
-      zoomAt((cur.x + other.x) / 2, (cur.y + other.y) / 2, d1 / d0);
-    }
-    ptrs.set(e.pointerId, cur);
-  };
-  const onUp = (e: PointerEvent) => ptrs.delete(e.pointerId);
-  const onWheel = (e: WheelEvent) => {
-    if (!bayOn || leaving) return;
-    e.preventDefault();
-    free();
-    zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
-  };
-  const onDouble = (e: MouseEvent) => {
-    if (!bayOn || leaving) return;
-    free();
-    zoomAt(e.clientX, e.clientY, 1.8);
-  };
-  canvas.addEventListener("pointerdown", onDown);
-  canvas.addEventListener("pointermove", onMove);
-  canvas.addEventListener("pointerup", onUp);
-  canvas.addEventListener("pointercancel", onUp);
-  canvas.addEventListener("wheel", onWheel, { passive: false });
-  canvas.addEventListener("dblclick", onDouble);
-  const onPreset = (e: Event) => setPreset((e as CustomEvent<string>).detail);
-  window.addEventListener("bay:camera", onPreset);
-
   const onPage = () => (panTo = feedPan());
   window.addEventListener("feed:page", onPage);
   const ro = new ResizeObserver(() => {
@@ -1007,6 +860,11 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     });
 
     stepFisher(t, now);
+    // the camera glides toward the page's part of the coast
+    if (Math.abs(panTo - panNow) > 0.05) {
+      panNow += (panTo - panNow) * Math.min(1, dt * 2.2);
+      applyView();
+    }
     clouds.forEach((c) => {
       // where the wind has got it to by now, wrapped round the width of the sky
       const R = 1500 * c.k;
@@ -1049,14 +907,6 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       gullMat.color.copy(current.wall).multiplyScalar(0.35);
     });
 
-    // the camera: in the Bay view it is the explorer's; otherwise it glides toward the
-    // page's part of the coast
-    if (bayOn) stepBay(dt);
-    else if (Math.abs(panTo - panNow) > 0.05) {
-      panNow += (panTo - panNow) * Math.min(1, dt * 2.2);
-      applyView();
-    }
-
     renderer.render(scene, camera);
   }
 
@@ -1086,20 +936,11 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       active = on;
       on ? start() : stop();
     },
-    setBay,
-    setPreset,
     dispose() {
       stop();
       ro.disconnect();
       themeObserver.disconnect();
       window.removeEventListener("feed:page", onPage);
-      window.removeEventListener("bay:camera", onPreset);
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      canvas.removeEventListener("wheel", onWheel);
-      canvas.removeEventListener("dblclick", onDouble);
       clearInterval(clockTimer);
       renderer.dispose();
     },

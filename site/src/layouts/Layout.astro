@@ -41,7 +41,7 @@ const { pageTitle } = Astro.props;
         setInterval(apply, 60000);
         // the page has two views, chosen by the hash; set before first paint so
         // the other one never flashes
-        root.dataset.view = location.hash === "#about" ? "about" : location.hash === "#bay" ? "bay" : "feed";
+        root.dataset.view = location.hash === "#about" ? "about" : "feed";
       })();
     </script>
   </head>
