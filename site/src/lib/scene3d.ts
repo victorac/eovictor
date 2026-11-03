@@ -35,13 +35,8 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { arcOf } from "./sky";
+import { EYE, F, FISH_MAX, HORIZON, VB_H, VB_W, fisherAt, fisherLanding, schoolAt, simClock, type Phase } from "./world";
 
-// shared with art/build_town.py
-const F = 1714; // focal length, in drawing pixels
-const EYE = 0.75; // camera height above the water
-const VB_W = 2400;
-const VB_H = 300;
-const HORIZON = 172; // the drawing's horizon row
 
 // ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
 const amp = (z: number) => 0.014 / (1 + Math.max(-z, 1) * 0.02);
@@ -328,46 +323,23 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     scene.add(netObj);
     netObj.visible = false;
   }
-  type Phase = "motor" | "turn" | "ready" | "cast" | "wait" | "haul";
-  const fs = { phase: "motor" as Phase, since: 0, until: 12, fx: 0, dir: 1, heading: 0, last: 0, armR: -0.85, armL: -0.1, lean: 0 };
-  const FX_MIN = -2.4, FX_MAX = 3.2; // his patch, in world units either side of where the canoe starts
+  // Where he is and what he is doing at any moment is read off the clock
+  // (lib/world.ts); here we only pose the model to match.
+  const fs = { phase: "motor" as Phase, since: 0, until: 12, fx: 0, heading: 0, last: 0, armR: -0.85, armL: -0.1, lean: 0 };
   const NET_SIDE = 1.1; // how far toward the viewer the net lands
-  const go = (phase: Phase, t: number, dur: number) => {
-    fs.phase = phase;
-    fs.since = t;
-    fs.until = dur;
-  };
-  const stepFisher = (t: number) => {
+  const stepFisher = (t: number, T: number) => {
     const dt = Math.min(0.1, Math.max(0, t - fs.last));
     fs.last = t;
-    const age = t - fs.since;
+    const st = fisherAt(T);
+    Object.assign(fs, { phase: st.phase, since: st.start, until: st.dur, fx: st.fx, heading: st.heading });
+    const age = st.age;
     let tR = -0.85 + Math.sin(t * 2.3) * 0.03; // right hand back on the engine
     let tL = -0.1;
     let tLean = 0;
-    switch (fs.phase) {
-      case "motor": {
-        const ease = Math.max(0, Math.min(1, age / 2.5, (fs.until - age) / 2.5));
-        fs.fx += fs.dir * 0.055 * ease * dt;
-        if (age >= fs.until) {
-          const atEnd = (fs.dir > 0 && fs.fx > FX_MAX) || (fs.dir < 0 && fs.fx < FX_MIN);
-          go(atEnd ? "turn" : "ready", t, atEnd ? 4 : 1.8);
-        }
-        break;
-      }
-      case "turn": {
-        const target = fs.dir > 0 ? Math.PI : 0;
-        const u = Math.min(1, age / fs.until);
-        fs.heading = (fs.dir > 0 ? 0 : Math.PI) + (target - (fs.dir > 0 ? 0 : Math.PI)) * (u * u * (3 - 2 * u));
-        if (u >= 1) {
-          fs.dir = -fs.dir;
-          go("motor", t, 9 + Math.random() * 5);
-        }
-        break;
-      }
+    switch (st.phase) {
       case "ready": // lifts the net
         tR = tL = 0.7;
         tLean = -0.08;
-        if (age >= fs.until) go("cast", t, 1.4);
         break;
       case "cast": // winds up, then throws
         if (age < 0.5) {
@@ -377,21 +349,18 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
           tR = tL = 2.1;
           tLean = 0.22;
         }
-        if (age >= fs.until) go("wait", t, 8 + Math.random() * 5);
         break;
       case "wait":
         tR = 0.25 + Math.sin(t * 0.9) * 0.05;
         tL = 0.1;
-        if (age >= fs.until) go("haul", t, 6);
         break;
       case "haul": // hand over hand
         tR = 0.75 + 0.5 * Math.sin(t * 4);
         tL = 0.75 - 0.5 * Math.sin(t * 4);
         tLean = 0.1 * Math.sin(t * 4);
-        if (age >= fs.until) go("motor", t, 14 + Math.random() * 12);
         break;
     }
-    // arms and body follow their targets smoothly
+    // arms and body ease toward their poses
     const k = Math.min(1, dt * 7);
     fs.armR += (tR - fs.armR) * k;
     fs.armL += (tL - fs.armL) * k;
@@ -401,9 +370,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     if (fisherBody) fisherBody.rotation.z = fs.lean;
   };
   // the net's floats, on the water beside the boat
-  const placeNet = (t: number, bx: number, by: number, bz: number) => {
+  const placeNet = (t: number, T: number, bx: number, by: number, bz: number) => {
     if (!netObj) return;
-    const age = t - fs.since;
+    const age = T - fs.since;
     const show = fs.phase === "cast" ? age > 0.5 : fs.phase === "wait" || fs.phase === "haul";
     netObj.visible = show;
     if (!show) return;
@@ -582,9 +551,10 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     });
     const m = new Mesh(cloudGeo, mat);
     m.scale.set(spec.W, spec.W / spec.aspect, 1);
-    m.position.set((hash01(i + 31) * 2600 - 1300) * k, spec.alt, -spec.d);
+    const x0 = (hash01(i + 31) * 2600 - 1300) * k;
+    m.position.set(x0, spec.alt, -spec.d);
     scene.add(m);
-    return { g: m, k, speed: 0.7 + hash01(i + 41) * 0.9 }; // the same wind for all, so near ones sweep by faster
+    return { g: m, k, x0, speed: 0.7 + hash01(i + 41) * 0.9 }; // the same wind for all, so near ones sweep by faster
   });
 
   // ── fish: schools passing under the surface ────────────────────────────────
@@ -596,155 +566,80 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   // rare, and stay clear of the shore. A net landing close by sends one off.
   const fishSrc = world.getObjectByName("Fish") as Mesh | undefined;
   fishSrc?.removeFromParent();
-  const FISH_MAX = 26;
   const FISH_LEN = 0.1; // world units: about 0.4 m, with the canoe 4-5 m long
   const fishMats: MeshBasicMaterial[] = [];
-  type School = {
-    live: boolean; wait: number; X: number; Z: number; dir: number; v: number; age: number; T: number;
-    n: number; R: number; p: Float32Array; mesh: InstancedMesh | null; mat: MeshBasicMaterial;
+  const fishMat = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, opacity: 0 });
+  // the tail flicks: its tip is drawn in and out as it beats, and bobs a little
+  fishMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = seaMat.uniforms.uTime;
+    sh.vertexShader =
+      "uniform float uTime;\n" +
+      sh.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+         float ph = uTime * 9.0 + instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 1.7;
+         float tail = smoothstep(-0.25, -0.8, position.x);
+         transformed.x *= 1.0 - 0.14 * abs(sin(ph)) * tail;
+         transformed.z += sin(ph) * 0.05 * tail;`,
+      );
   };
-  const makeSchool = (wait: number): School => {
-    const mat = new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide, opacity: 0 });
-    // the tail flicks: its tip is drawn in and out as it beats, and bobs a little
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = seaMat.uniforms.uTime;
-      sh.vertexShader =
-        "uniform float uTime;\n" +
-        sh.vertexShader.replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
-           float ph = uTime * 9.0 + instanceMatrix[3].x * 3.1 + instanceMatrix[3].z * 1.7;
-           float tail = smoothstep(-0.25, -0.8, position.x);
-           transformed.x *= 1.0 - 0.14 * abs(sin(ph)) * tail;
-           transformed.z += sin(ph) * 0.05 * tail;`,
-        );
-    };
-    fishMats.push(mat);
-    let mesh: InstancedMesh | null = null;
-    if (fishSrc) {
-      mesh = new InstancedMesh(fishSrc.geometry, mat, FISH_MAX);
-      mesh.count = 0;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-    }
-    return { live: false, wait, X: 0, Z: -20, dir: 1, v: 0.15, age: 0, T: 18, n: 0, R: 0.6, p: new Float32Array(FISH_MAX * 3), mesh, mat };
-  };
-  const schools = [makeSchool(6), makeSchool(22)];
+  fishMats.push(fishMat);
+  let fishMesh: InstancedMesh | null = null;
+  if (fishSrc) {
+    fishMesh = new InstancedMesh(fishSrc.geometry, fishMat, FISH_MAX);
+    fishMesh.count = 0;
+    fishMesh.frustumCulled = false;
+    scene.add(fishMesh);
+  }
   const smoothstep = (a: number, b: number, x: number) => {
     const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return u * u * (3 - 2 * u);
   };
-  const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-  // where the shore is on the drawing, so a school never swims into the shallows
-  const WL: [number, number][] = [
-    [0, 214], [120, 216], [260, 211], [380, 215], [520, 210], [640, 214], [760, 208], [860, 212],
-    [960, 204], [1040, 203], [1100, 195], [1160, 199], [1240, 188], [1300, 190], [1370, 179], [1440, 172],
-  ];
-  const shoreRow = (x: number) => {
-    let y = WL[WL.length - 1][1];
-    if (x <= WL[0][0]) y = WL[0][1];
-    else {
-      for (let i = 0; i < WL.length - 1; i++) {
-        const [x0, y0] = WL[i], [x1, y1] = WL[i + 1];
-        if (x <= x1) {
-          y = y0 + (y1 - y0) * ((1 - Math.cos((Math.PI * (x - x0)) / (x1 - x0))) / 2);
-          break;
-        }
-      }
-    }
-    return y + 1.4 * Math.sin(x * 0.045 + 1) + 0.9 * Math.sin(x * 0.13 + 2);
-  };
-
-  const spawnSchool = (S: School): boolean => {
-    const dir = Math.random() < 0.5 ? -1 : 1;
-    const v = rand(0.35, 0.6); // a quick pass: fish do not hang about
-    const T = rand(6, 10);
-    // somewhere on screen if we can tell, otherwise anywhere in the bay
-    const half = phone.matches ? view.w / view.s / 2 : 700;
-    const around = (phone.matches ? panNow : rand(700, 1700)) + rand(-half * 0.7, half * 0.7);
-    let row = rand(205, 284); // which row of the drawing it swims along (higher = farther)
-    for (let tries = 0; tries < 2; tries++) {
-      const d = (F * EYE) / (row - HORIZON);
-      const span = ((v * T) / 2) * (F / d); // half the path, in drawing pixels
-      let need = 0;
-      for (const f of [-1, -0.5, 0, 0.5, 1]) need = Math.max(need, shoreRow(around + f * span) + 14);
-      if (row >= need) break;
-      row = Math.min(288, need + rand(0, 30)); // clear of the shore all the way along
-    }
-    const d = (F * EYE) / (row - HORIZON);
-    // never on a path that crosses a school already in the water
-    const X0 = ((around - VB_W / 2) * d) / F - (dir * v * T) / 2;
-    const lo = Math.min(X0, X0 + dir * v * T) - 1.5, hi = Math.max(X0, X0 + dir * v * T) + 1.5;
-    for (const O of schools) {
-      if (O === S || !O.live) continue;
-      const o0 = O.X, o1 = O.X + O.dir * O.v * O.T;
-      if (Math.abs(O.Z + d) < 3 && Math.max(lo, Math.min(o0, o1)) < Math.min(hi, Math.max(o0, o1))) return false;
-    }
-    S.live = true;
-    S.age = 0;
-    S.T = T;
-    S.v = v;
-    S.dir = dir;
-    S.Z = -d;
-    S.X = ((around - VB_W / 2) * d) / F - (dir * v * T) / 2; // centred on `around` halfway through
-    S.n = 12 + Math.floor(rand(0, FISH_MAX - 12));
-    S.R = rand(0.3, 0.55);
-    for (let k = 0; k < S.n * 3; k++) S.p[k] = Math.random();
-    return true;
-  };
-
+  // Which school is in the water, and where, comes from the clock (lib/world.ts):
+  // some stretches of time have one pass through, quickly, and never two at once.
+  // If the net lands close to it, it speeds off and is gone sooner.
   const fishDummy = new Object3D();
-  let lastPhase: string = fs.phase;
-  const stepSchools = (t: number, dt: number) => {
-    // a net has just landed: whatever is near it swims off
-    if (fs.phase === "wait" && lastPhase !== "wait" && netObj) {
-      for (const S of schools) {
-        const cx = S.X + S.dir * S.v * S.age;
-        if (S.live && Math.hypot(cx - netObj.position.x, S.Z - netObj.position.z) < 2.4) {
-          S.age = Math.max(S.age, S.T * 0.66);
-          S.v *= 2.5;
-        }
-      }
+  const stepSchools = (t: number, T: number) => {
+    const S = schoolAt(T);
+    if (!S || !fishMesh) {
+      fishMat.opacity = 0;
+      if (fishMesh) fishMesh.count = 0;
+      return;
     }
-    lastPhase = fs.phase;
-    for (const S of schools) {
-      if (!S.live) {
-        S.wait -= dt;
-        if (S.wait <= 0 && !spawnSchool(S)) S.wait = rand(2, 5); // try again a little later
-      } else {
-        S.age += dt;
-        if (S.age >= S.T) {
-          S.live = false;
-          S.wait = rand(14, 40);
-        }
-      }
-      const u = S.age / S.T;
-      const seen = S.live ? smoothstep(0, 0.3, u) * (1 - smoothstep(0.62, 1, u)) : 0; // rises into view, then sinks away
-      S.mat.opacity = seen * 0.7;
-      if (!S.mesh) continue;
-      if (seen < 0.01) {
-        S.mesh.count = 0;
-        continue;
-      }
-      const cx = S.X + S.dir * S.v * S.age;
-      const open = 0.8 + 0.35 * Math.sin(u * Math.PI); // the shoal loosens as it rises
-      for (let k = 0; k < S.n; k++) {
-        const a = S.p[k * 3], b = S.p[k * 3 + 1], c = S.p[k * 3 + 2];
-        // its own station in the school, but always drifting about it, ahead and behind
-        const r = Math.sqrt(a) * S.R * open, th = b * Math.PI * 2;
-        const ox = Math.cos(th) * r + S.R * 0.22 * Math.sin(t * 0.5 + c * 6.28 + k);
-        const oz = Math.sin(th) * r * 0.5 + S.R * 0.12 * Math.sin(t * 0.37 + a * 6.28);
-        fishDummy.position.set(cx + ox, -(0.06 + 0.32 * c), S.Z + oz); // c: how deep it swims
-        // a fish's tail beat sways its whole body a little
-        fishDummy.rotation.set(0, (S.dir > 0 ? 0 : Math.PI) + 0.14 * Math.sin(t * 3.5 + c * 20), 0);
-        fishDummy.scale.setScalar((FISH_LEN / 1.25) * (0.8 + 0.4 * c));
-        fishDummy.updateMatrix();
-        S.mesh.setMatrixAt(k, fishDummy.matrix);
-      }
-      S.mesh.count = S.n;
-      S.mesh.instanceMatrix.needsUpdate = true;
+    let after = 0; // seconds since a net landed near it
+    const L = fisherLanding(T);
+    if (L && L.t >= S.start && L.t < S.start + S.T) {
+      const netX = boatBase[0].p.x + L.fx + 0.05;
+      const netZ = boatBase[0].p.z + NET_SIDE;
+      const cxThen = S.X + S.dir * S.v * (L.t - S.start);
+      if (Math.hypot(cxThen - netX, S.Z - netZ) < 2.4) after = Math.max(0, T - L.t);
     }
+    const eff = S.age + 1.5 * after; // it swims off faster once the net has landed
+    const u = Math.min(1, eff / S.T);
+    const seen = smoothstep(0, 0.3, u) * (1 - smoothstep(0.62, 1, u)); // rises into view, then sinks away
+    fishMat.opacity = seen * 0.7;
+    if (seen < 0.01) {
+      fishMesh.count = 0;
+      return;
+    }
+    const cx = S.X + S.dir * S.v * eff;
+    const open = 0.8 + 0.35 * Math.sin(u * Math.PI); // the shoal loosens as it rises
+    for (let k = 0; k < S.n; k++) {
+      const a = S.p[k * 3], b = S.p[k * 3 + 1], c = S.p[k * 3 + 2];
+      // its own station in the school, but always drifting about it, ahead and behind
+      const r = Math.sqrt(a) * S.R * open, th = b * Math.PI * 2;
+      const ox = Math.cos(th) * r + S.R * 0.22 * Math.sin(t * 0.5 + c * 6.28 + k);
+      const oz = Math.sin(th) * r * 0.5 + S.R * 0.12 * Math.sin(t * 0.37 + a * 6.28);
+      fishDummy.position.set(cx + ox, -(0.06 + 0.32 * c), S.Z + oz); // c: how deep it swims
+      // a fish's tail beat sways its whole body a little
+      fishDummy.rotation.set(0, (S.dir > 0 ? 0 : Math.PI) + 0.14 * Math.sin(t * 3.5 + c * 20), 0);
+      fishDummy.scale.setScalar((FISH_LEN / 1.25) * (0.8 + 0.4 * c));
+      fishDummy.updateMatrix();
+      fishMesh.setMatrixAt(k, fishDummy.matrix);
+    }
+    fishMesh.count = S.n;
+    fishMesh.instanceMatrix.needsUpdate = true;
   };
 
   // ── theme ────────────────────────────────────────────────────────────────
@@ -849,6 +744,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   function draw(t: number) {
     const dt = Math.min(0.1, Math.max(0, t - lastT));
     lastT = t;
+    const T = simClock(); // the world's clock: positions are read from it, not accumulated
     // theme cross-fade
     if (fade < 1) {
       fade = Math.min(1, fade + 0.04);
@@ -870,15 +766,16 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       p.rotation.z = palmBase[i].z + Math.sin(t * 0.7 + i * 0.9) * 0.03;
     });
 
-    stepFisher(t);
+    stepFisher(t, T);
     // the camera glides toward the page's part of the coast
     if (Math.abs(panTo - panNow) > 0.05) {
       panNow += (panTo - panNow) * Math.min(1, dt * 2.2);
       applyView();
     }
     clouds.forEach((c) => {
-      c.g.position.x += c.speed * dt; // world units per second
-      if (c.g.position.x > 1500 * c.k) c.g.position.x = -1500 * c.k;
+      // where the wind has got it to by now, wrapped round the width of the sky
+      const R = 1500 * c.k;
+      c.g.position.x = ((((c.x0 + c.speed * T + R) % (2 * R)) + 2 * R) % (2 * R)) - R;
     });
     boats.forEach((b, i) => {
       const base = boatBase[i];
@@ -892,16 +789,16 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       if (i === 0) {
         lantern.position.set(x + 0.45 * Math.cos(fs.heading), b.position.y + 0.3, z + 0.2);
         refl.position.set(x, 0.014, z + 0.8);
-        placeNet(t, x, b.position.y, z);
+        placeNet(t, T, x, b.position.y, z);
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
 
-    stepSchools(t, dt);
+    stepSchools(t, T);
 
     gulls.forEach((s) => {
       const span = 90;
-      const x = ((((s.x + t * s.speed) % span) + span) % span) - span / 2;
+      const x = ((((s.x + T * s.speed) % span) + span) % span) - span / 2;
       s.g.position.set(x, s.y + Math.sin(t * 0.8 + s.i) * 0.25, s.z);
       // a few quick beats, then a glide
       const beat = Math.sin(t * 4.5 + s.i * 2);

@@ -84,3 +84,18 @@ Published sheets are cached by Google for a few minutes. In `npm run dev`,
   once, then refreshed in the background. With no cache, placeholder cards appear if the
   wait is over 150 ms; if the sheet can't be reached the built-in cards are used.
   In `npm run dev`, `?delay=3000` slows the sheet down to see the loading state.
+
+## The bay (the 3D backdrop)
+
+The scene behind the feed is built in Blender (`art/build_town.py` makes `art/town.blend` and
+`public/scene/town.glb`) and drawn with three.js (`src/lib/scene3d.ts`).
+
+- **It runs on the clock.** Where the fisherman is, whether a school of fish is passing, where
+  the clouds and gulls have got to, and the sun and moon are all worked out from the time, in
+  `src/lib/world.ts` (pure functions, no stored state, no `Math.random`). The same moment looks
+  the same on any device, and reloading the page picks up where the world is. Variety comes from
+  random generators seeded by the time slot.
+- **Looking at another moment:** `?t=<seconds>` shifts the world's clock (negative goes back),
+  e.g. `/?t=120` shows two minutes ahead. The sun and moon still follow the real clock.
+- The fisherman repeats a round of about five minutes (motoring, casting, waiting, hauling at
+  three spots each way); fish schools pass in about half of the 40-second slots, one at a time.
