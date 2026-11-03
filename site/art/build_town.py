@@ -479,6 +479,7 @@ for k in range(12):
         f.material_index = 0; f.smooth = False
 net = make_object("Net", bm, ["roof"], triangulate=False)
 
+
 # the far sail
 bm = bmesh.new()
 def sail_poly(pts, mat, M):

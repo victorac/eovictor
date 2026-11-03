@@ -28,6 +28,7 @@ import {
   PointLight,
   Scene,
   ShaderMaterial,
+  Vector4,
   WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -66,7 +67,9 @@ const SEA_VERT = /* glsl */ `
 `;
 
 const SEA_FRAG = /* glsl */ `
-  uniform vec3 uSea, uLine, uHaze, uFoam;
+  uniform vec3 uSea, uLine, uHaze, uFoam, uSchoolCol;
+  uniform vec4 uSchool[3];  // x, y (drawing units), heading, size
+  uniform vec4 uSchoolB[3]; // fish count, radius, how visible it is (0-1), seed
   uniform float uTime, uAA, uCamX;
   varying vec3 vWorld;
   const float F = ${F}.0;
@@ -83,6 +86,39 @@ const SEA_FRAG = /* glsl */ `
 
     // flat water, a little hazier toward the horizon
     vec3 col = mix(uSea, uHaze, smoothstep(60.0, 1300.0, d) * 0.2);
+
+    // schools of fish swimming under the surface: dim shapes seen through the
+    // water, a swarm that drifts and turns together and swirls within itself
+    float fishAmt = 0.0;
+    for (int i = 0; i < 3; i++) {
+      vec4 S = uSchool[i];
+      vec4 B = uSchoolB[i];
+      float R = B.y * S.w;
+      vec2 q = vec2(sx, sy) - S.xy;
+      if (B.z > 0.01 && dot(q, q) < R * R * 1.5) {
+        vec2 dir = vec2(cos(S.z), sin(S.z));
+        vec2 lq = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x))); // along, across the heading
+        // a faint shadow under the whole school holds it together
+        vec2 sh = vec2(lq.x / (1.1 * R), lq.y / (0.4 * R));
+        fishAmt = max(fishAmt, B.z * 0.22 * (1.0 - smoothstep(0.5, 1.0, length(sh))));
+        for (int k = 0; k < 26; k++) {
+          if (float(k) >= B.x) break;
+          float fk = float(k);
+          float a = h21(vec2(fk, B.w)), b = h21(vec2(fk + 7.0, B.w)), c = h21(vec2(fk + 13.0, B.w));
+          // where this fish keeps station in the school, and how it weaves about it
+          float rr = sqrt(a), th = b * 6.2832;
+          vec2 pos = vec2(cos(th) * 0.95 * R, sin(th) * 0.3 * R) * rr; // packed into a flat oval, denser in the middle
+          pos += R * vec2(0.12 * sin(uTime * 0.8 + c * 6.2832 + fk), 0.03 * cos(uTime * 1.0 + a * 6.2832)); // they shuffle along the heading, hardly across it
+          vec2 dq = lq - pos;
+          float len = (6.0 + 3.0 * c) * S.w;
+          dq.y += sin(dq.x * 0.8 - uTime * 9.0 + fk * 2.0) * 0.45 * S.w; // a flick of the tail
+          float e = length(vec2(dq.x / len, dq.y / (2.1 * S.w)));
+          // the deeper ones are fainter
+          fishAmt = max(fishAmt, B.z * (1.0 - smoothstep(0.8, 1.0, e)) * (0.5 + 0.4 * b));
+        }
+      }
+    }
+    col = mix(col, uSchoolCol, fishAmt * 0.85);
 
     // the drawn waves: short wavy strokes. Each cell of the drawing keeps
     // giving birth to them: one fades in, drifts a little and fades out, and
@@ -175,7 +211,10 @@ function readPalette(): Palette {
     shirt: hot,
     straw: mix(warm, wall, 0.5),
     motor: mix(ink, wall, 0.3),
-    foam: dark ? ink : wall,
+    foam: dark ? mix(v("--sea"), ink, 0.4) : wall,
+    cloud_top: dark ? mix(v("--sky"), ink, 0.08) : mix(wall, new Color(1, 1, 1), 0.75),
+    cloud_bot: dark ? mix(bg, v("--sky"), 0.45) : mix(v("--sky"), v("--sea-line"), 0.55),
+    school: dark ? mix(v("--sea"), bg, 0.7) : mix(v("--sea"), ink, 0.42),
   };
 }
 
@@ -238,6 +277,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       uLine: { value: new Color() },
       uHaze: { value: new Color() },
       uFoam: { value: new Color() },
+      uSchoolCol: { value: new Color() },
+      uSchool: { value: [new Vector4(), new Vector4(), new Vector4()] },
+      uSchoolB: { value: [new Vector4(), new Vector4(), new Vector4()] },
       uAA: { value: 1 },
       uCamX: { value: 0 },
     },
@@ -472,6 +514,138 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     return { ...s, g, geo, i };
   });
 
+  // ── clouds: soft, indistinct masses ────────────────────────────────────────
+  // Each is a sheet facing the camera, far off, painted in a shader from layers
+  // of noise under a loose oval: no outline at all, just thicker and thinner
+  // haze, lit a little from above where it thins out. The noise slowly drifts,
+  // so the shapes shift and come apart as they cross.
+  const cloudColors = { uTop: { value: new Color() }, uBot: { value: new Color() } };
+  const CLOUD_FRAG = /* glsl */ `
+    varying vec2 vUv;
+    uniform float uSeed, uAspect, uTime;
+    uniform vec3 uTop, uBot;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uSeed) * 43758.5453); }
+    float vn(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+      for (int i = 0; i < 5; i++) { v += a * vn(p); p = m * p; a *= 0.5; }
+      return v;
+    }
+    // how thick the haze is here (0 = clear sky)
+    float density(vec2 e) {
+      vec2 c = vec2(e.x / (uAspect * 0.5), (e.y - 0.4) / 0.5); // a loose oval, flatter underneath
+      c.y *= c.y < 0.0 ? 1.7 : 1.0;
+      float oval = 1.0 - dot(c, c);
+      float n = fbm(e * 2.4 + vec2(uTime * 0.012, 0.0) + uSeed);
+      float m = fbm(e * 5.5 - vec2(uTime * 0.02, 0.0));
+      return oval * 1.15 + (n - 0.5) * 1.3 + (m - 0.5) * 0.35;
+    }
+    void main() {
+      vec2 e = vec2((vUv.x - 0.5) * uAspect, vUv.y);
+      float dn = density(e);
+      float a = smoothstep(0.12, 0.78, dn) * 0.8; // a wide, soft edge
+      // lit where the haze thins out above, shaded where it is thick
+      float up = density(e + vec2(0.0, 0.07));
+      float light = clamp(0.5 + (dn - up) * 5.0 + (e.y - 0.4) * 0.5, 0.0, 1.0);
+      gl_FragColor = vec4(mix(uBot, uTop, light), a);
+      #include <colorspace_fragment>
+    }
+  `;
+  const cloudGeo = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const hash01 = (n: number) => {
+    const v = Math.sin(n * 127.1) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const clouds = Array.from({ length: 8 }, (_, i) => {
+    const d = 420 + hash01(i + 1) * 320;
+    const k = d / F; // world units per drawing pixel at that distance
+    const aspect = 2.2 + hash01(i + 5) * 1.6;
+    const wPx = 200 + hash01(i + 7) * 260;
+    const rowPx = 45 + hash01(i + 13) * 100; // the row of the drawing its flat base sits on (172 is the horizon)
+    const mat = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uSeed: { value: i * 3.7 + 1 }, uAspect: { value: aspect }, uTime: seaMat.uniforms.uTime, ...cloudColors },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: CLOUD_FRAG,
+    });
+    const m = new Mesh(cloudGeo, mat);
+    m.scale.set(wPx * k, (wPx / aspect) * k, 1);
+    m.position.set((hash01(i + 31) * 3000 - 1500) * k, EYE + (HORIZON - rowPx) * k, -d);
+    scene.add(m);
+    return { g: m, k, speed: (1.5 + hash01(i + 41) * 2.5) * k };
+  });
+
+  // ── fish: schools passing under the surface ────────────────────────────────
+  // Now and then a school rises toward the surface, swims straight across
+  // (always along the water, never up and down), and sinks away again. They
+  // are rare: usually the water is empty. A net landing close by sends one
+  // off early.
+  type School = { live: boolean; wait: number; x: number; y: number; dir: number; v: number; age: number; T: number; n: number; R: number; seed: number };
+  const newSchool = (wait: number): School => ({ live: false, wait, x: 0, y: 0, dir: 1, v: 0, age: 0, T: 1, n: 0, R: 30, seed: 0 });
+  const schools = [newSchool(5), newSchool(16)];
+  const smoothstep = (a: number, b: number, x: number) => {
+    const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+  const rand = (a: number, b: number) => a + Math.random() * (b - a);
+  let lastPhase: string = fs.phase;
+  const stepSchools = (t: number, dt: number) => {
+    // a net has just landed: whatever is near it swims off
+    if (fs.phase === "wait" && lastPhase !== "wait" && netObj) {
+      const d = Math.max(-netObj.position.z, 0.5);
+      const nx = ((netObj.position.x - camera.position.x) / d) * F + VB_W / 2;
+      const ny = HORIZON + (F * EYE) / d;
+      for (const S of schools) {
+        if (S.live && Math.hypot(S.x - nx, (S.y - ny) * 1.6) < 260) {
+          S.age = Math.max(S.age, S.T * 0.66);
+          S.v *= 2.5;
+        }
+      }
+    }
+    lastPhase = fs.phase;
+    schools.forEach((S, i) => {
+      if (!S.live) {
+        S.wait -= dt;
+        if (S.wait <= 0) {
+          // somewhere on screen if we can tell, otherwise anywhere in the bay
+          const half = phone.matches ? view.w / view.s / 2 : 700;
+          const around = phone.matches ? panNow : rand(700, 1700);
+          Object.assign(S, {
+            live: true,
+            age: 0,
+            T: rand(16, 24),
+            v: rand(14, 22),
+            dir: Math.random() < 0.5 ? -1 : 1,
+            n: 14 + Math.floor(rand(0, 12)),
+            R: rand(24, 40),
+            seed: rand(0, 40),
+            y: rand(198, 282),
+          });
+          S.x = around + rand(-half * 0.7, half * 0.7) - (S.dir * S.v * S.T) / 2; // centred on `around` halfway through
+        }
+      } else {
+        S.age += dt;
+        S.x += S.dir * S.v * dt;
+        if (S.age >= S.T) {
+          S.live = false;
+          S.wait = rand(10, 28);
+        }
+      }
+      // rises into view, then sinks away
+      const u = S.age / S.T;
+      const seen = S.live ? smoothstep(0, 0.25, u) * (1 - smoothstep(0.7, 1, u)) : 0;
+      const size = (0.55 + 0.7 * Math.min(1, Math.max(0, (S.y - 185) / 105))) * (0.9 + 0.1 * seen); // nearer, bigger
+      seaMat.uniforms.uSchool.value[i].set(S.x, S.y, S.dir > 0 ? 0 : Math.PI, size);
+      seaMat.uniforms.uSchoolB.value[i].set(S.live ? S.n : 0, S.R, seen, S.seed);
+    });
+  };
+
   // ── theme ────────────────────────────────────────────────────────────────
   let target = readPalette();
   const current: Palette = Object.fromEntries(Object.entries(target).map(([k, c]) => [k, c.clone()]));
@@ -489,6 +663,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     u.uHaze.value.copy(current.haze);
     u.uFoam.value.copy(current.foam);
     reflMat.uniforms.uColor.value.copy(current.sea_line);
+    u.uSchoolCol.value.copy(current.school);
+    cloudColors.uTop.value.copy(current.cloud_top);
+    cloudColors.uBot.value.copy(current.cloud_bot);
   };
   apply();
 
@@ -518,20 +695,43 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   // ── framing: the drawing's own view ──────────────────────────────────────
   // an SVG with "xMidYMax slice": scaled until it covers the box, centred
   // across and anchored at the bottom
+  const phone = matchMedia("(max-width: 600px)");
+  const view = { w: 1, h: 1, s: 1, horizonPx: 1 };
+  let panNow = 1200; // which drawing column the camera is centred on
+  let panTo = 1200;
+  // On a phone only part of the scene fits; as the feed is paged, the camera
+  // slides along the coast: village and church, then the canoe, then the island.
+  const feedPan = () => {
+    const visible = view.w / view.s; // drawing units across the screen
+    if (!phone.matches || visible >= VB_W - 40) return VB_W / 2;
+    const page = Number(document.documentElement.dataset.feedPage ?? 0);
+    const pages = Number(document.documentElement.dataset.feedPages ?? 1);
+    const p = pages > 1 ? Math.min(1, page / (pages - 1)) : 0.4;
+    return Math.max(visible / 2, Math.min(VB_W - visible / 2, 560 + (2010 - 560) * p));
+  };
+  const applyView = () => {
+    camera.setViewOffset(view.w, view.h, (panNow - VB_W / 2) * view.s, -(view.horizonPx - view.h / 2), view.w, view.h);
+    camera.updateProjectionMatrix();
+  };
   const frame = () => {
     const w = canvas.clientWidth || 1;
     const h = canvas.clientHeight || 1;
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
     renderer.setSize(w, h, false);
-    const s = Math.max(w / VB_W, h / VB_H);
+    // the canvas reaches up into the sky, but the coast keeps the size it had
+    // when the picture was a band along the bottom (150-250px tall)
+    const bandH = Math.min(250, Math.max(150, innerHeight * 0.24));
+    const s = Math.max(w / VB_W, bandH / VB_H);
     camera.aspect = w / h;
     camera.fov = (2 * Math.atan(h / 2 / (F * s)) * 180) / Math.PI;
     // the horizon row sits (VB_H - HORIZON) drawing units above the bottom
-    const horizonPx = h - (VB_H - HORIZON) * s;
-    camera.setViewOffset(w, h, 0, -(horizonPx - h / 2), w, h);
+    Object.assign(view, { w, h, s, horizonPx: h - (VB_H - HORIZON) * s });
+    panTo = panNow = feedPan();
     seaMat.uniforms.uAA.value = 1 / (s * renderer.getPixelRatio());
-    camera.updateProjectionMatrix();
+    applyView();
   };
+  const onPage = () => (panTo = feedPan());
+  window.addEventListener("feed:page", onPage);
   const ro = new ResizeObserver(() => {
     frame();
     draw(lastT);
@@ -546,6 +746,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   const t0 = performance.now();
 
   function draw(t: number) {
+    const dt = Math.min(0.1, Math.max(0, t - lastT));
     lastT = t;
     // theme cross-fade
     if (fade < 1) {
@@ -569,6 +770,15 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     });
 
     stepFisher(t);
+    // the camera glides toward the page's part of the coast
+    if (Math.abs(panTo - panNow) > 0.05) {
+      panNow += (panTo - panNow) * Math.min(1, dt * 2.2);
+      applyView();
+    }
+    clouds.forEach((c) => {
+      c.g.position.x += c.speed * dt;
+      if (c.g.position.x > 1500 * c.k) c.g.position.x = -1500 * c.k;
+    });
     boats.forEach((b, i) => {
       const base = boatBase[i];
       const x = base.p.x + (i === 0 ? fs.fx : Math.sin(t * 0.04 + i * 2) * 0.3);
@@ -585,6 +795,8 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
+
+    stepSchools(t, dt);
 
     gulls.forEach((s) => {
       const span = 90;
@@ -631,6 +843,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       stop();
       ro.disconnect();
       themeObserver.disconnect();
+      window.removeEventListener("feed:page", onPage);
       clearInterval(clockTimer);
       renderer.dispose();
     },

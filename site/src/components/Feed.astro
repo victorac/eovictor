@@ -826,6 +826,10 @@
     // cards on other pages must not take focus (focusing would scroll the board)
     shown().forEach((p) => p.toggleAttribute("inert", pageOf(p) !== page));
     renderPager();
+    // the backdrop follows the page (the camera pans along on phones)
+    document.documentElement.dataset.feedPage = String(page);
+    document.documentElement.dataset.feedPages = String(pages);
+    window.dispatchEvent(new CustomEvent("feed:page", { detail: { page, pages } }));
   }
 
   // re-measure after any change; optionally follow a card (or return to page 1)
