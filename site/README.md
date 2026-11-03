@@ -90,12 +90,17 @@ Published sheets are cached by Google for a few minutes. In `npm run dev`,
 The scene behind the feed is built in Blender (`art/build_town.py` makes `art/town.blend` and
 `public/scene/town.glb`) and drawn with three.js (`src/lib/scene3d.ts`).
 
-- **It runs on the clock.** Where the fisherman is, whether a school of fish is passing, where
-  the clouds and gulls have got to, and the sun and moon are all worked out from the time, in
-  `src/lib/world.ts` (pure functions, no stored state, no `Math.random`). The same moment looks
-  the same on any device, and reloading the page picks up where the world is. Variety comes from
-  random generators seeded by the time slot.
-- **Looking at another moment:** `?t=<seconds>` shifts the world's clock (negative goes back),
-  e.g. `/?t=120` shows two minutes ahead. The sun and moon still follow the real clock.
-- The fisherman repeats a round of about five minutes (motoring, casting, waiting, hauling at
-  three spots each way); fish schools pass in about half of the 40-second slots, one at a time.
+- **It runs on the viewer's local time**, like the sun and moon: someone in Tokyo and someone in
+  São Paulo each see their own morning. Where the fisherman is, whether a school of fish is
+  passing, and where the clouds and gulls have got to are all worked out from the time, in
+  `src/lib/world.ts` (pure functions, no stored state, no `Math.random`), so a reload picks up where
+  the world is. Variety comes from random generators seeded by the local date and time slot.
+- **The fisherman's day:** moored off the village overnight; out at dawn (about 05:00, a little
+  different each day) for a morning session; back and resting through midday; out again in the
+  afternoon (about 15:30) until dusk. While fishing he repeats a five-minute round of three spots
+  each way (motoring, casting, waiting, hauling), turning at the far end of his patch.
+- **Fish** pass more often at dawn and dusk and least in the dead of night, one school at a time,
+  never crossing. Clouds and gulls differ between timezones.
+- **Looking at another moment:** `?at=HH:MM` jumps to that time of day (then carries on), and
+  `?t=<seconds>` shifts the clock, e.g. `/?at=05:15&theme=dark` for the dawn departure. The sun and
+  moon follow the same shifted clock; `?theme=` picks the colours.

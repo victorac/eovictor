@@ -35,7 +35,7 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { arcOf } from "./sky";
-import { EYE, F, FISH_MAX, HORIZON, VB_H, VB_W, fisherAt, fisherLanding, schoolAt, simClock, type Phase } from "./world";
+import { CANOE_Z, EYE, F, FISH_MAX, HORIZON, TZ_SEED, VB_H, VB_W, epochNow, fisherAt, fisherLanding, localNow, schoolAt, type Now, type Phase } from "./world";
 
 
 // ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
@@ -303,7 +303,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     scene.attach(b);
     b.position.y += [0.04, 0.03, 0.1][i] ?? 0.03; // ride a little high, so the waves never swallow the hull (the sailboat's hull hangs below its origin)
   });
-  const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone() }));
+  const boatBase = boats.map((b) => ({ p: b.position.clone(), r: b.rotation.clone(), s: b.scale.clone() }));
 
   // ── the fisherman ────────────────────────────────────────────────────────
   // He motors along, stops, lifts the net, casts it toward the viewer so its
@@ -323,20 +323,25 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     scene.add(netObj);
     netObj.visible = false;
   }
-  // Where he is and what he is doing at any moment is read off the clock
-  // (lib/world.ts); here we only pose the model to match.
-  const fs = { phase: "motor" as Phase, since: 0, until: 12, fx: 0, heading: 0, last: 0, armR: -0.85, armL: -0.1, lean: 0 };
+  // Where he is and what he is doing is read off the viewer's local time
+  // (lib/world.ts: moored overnight, out at dawn and again in the afternoon);
+  // here we only pose the model to match.
+  const fs = { phase: "idle" as Phase, since: 0, until: 12, x: 0, z: CANOE_Z, heading: 0, last: 0, armR: -0.85, armL: -0.1, lean: 0 };
   const NET_SIDE = 1.1; // how far toward the viewer the net lands
-  const stepFisher = (t: number, T: number) => {
+  const stepFisher = (t: number, now: Now) => {
     const dt = Math.min(0.1, Math.max(0, t - fs.last));
     fs.last = t;
-    const st = fisherAt(T);
-    Object.assign(fs, { phase: st.phase, since: st.start, until: st.dur, fx: st.fx, heading: st.heading });
+    const st = fisherAt(now);
+    Object.assign(fs, { phase: st.phase, since: st.start, until: st.dur, x: st.x, z: st.z, heading: st.heading });
     const age = st.age;
     let tR = -0.85 + Math.sin(t * 2.3) * 0.03; // right hand back on the engine
     let tL = -0.1;
     let tLean = 0;
     switch (st.phase) {
+      case "idle": // moored: his arms at rest
+        tR = 0.08 + Math.sin(t * 0.7) * 0.03;
+        tL = 0.05;
+        break;
       case "ready": // lifts the net
         tR = tL = 0.7;
         tLean = -0.08;
@@ -370,9 +375,9 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     if (fisherBody) fisherBody.rotation.z = fs.lean;
   };
   // the net's floats, on the water beside the boat
-  const placeNet = (t: number, T: number, bx: number, by: number, bz: number) => {
+  const placeNet = (t: number, L: number, bx: number, by: number, bz: number) => {
     if (!netObj) return;
-    const age = T - fs.since;
+    const age = L - fs.since;
     const show = fs.phase === "cast" ? age > 0.5 : fs.phase === "wait" || fs.phase === "haul";
     netObj.visible = show;
     if (!show) return;
@@ -551,7 +556,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     });
     const m = new Mesh(cloudGeo, mat);
     m.scale.set(spec.W, spec.W / spec.aspect, 1);
-    const x0 = (hash01(i + 31) * 2600 - 1300) * k;
+    const x0 = (hash01(i + 31 + TZ_SEED * 7.7) * 2600 - 1300) * k; // the clouds over Tokyo are not the clouds over São Paulo
     m.position.set(x0, spec.alt, -spec.d);
     scene.add(m);
     return { g: m, k, x0, speed: 0.7 + hash01(i + 41) * 0.9 }; // the same wind for all, so near ones sweep by faster
@@ -600,20 +605,20 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   // some stretches of time have one pass through, quickly, and never two at once.
   // If the net lands close to it, it speeds off and is gone sooner.
   const fishDummy = new Object3D();
-  const stepSchools = (t: number, T: number) => {
-    const S = schoolAt(T);
+  const stepSchools = (t: number, now: Now) => {
+    const S = schoolAt(now);
     if (!S || !fishMesh) {
       fishMat.opacity = 0;
       if (fishMesh) fishMesh.count = 0;
       return;
     }
     let after = 0; // seconds since a net landed near it
-    const L = fisherLanding(T);
-    if (L && L.t >= S.start && L.t < S.start + S.T) {
-      const netX = boatBase[0].p.x + L.fx + 0.05;
-      const netZ = boatBase[0].p.z + NET_SIDE;
-      const cxThen = S.X + S.dir * S.v * (L.t - S.start);
-      if (Math.hypot(cxThen - netX, S.Z - netZ) < 2.4) after = Math.max(0, T - L.t);
+    const land = fisherLanding(now);
+    if (land && land.t >= S.start && land.t < S.start + S.T) {
+      const netX = land.x + 0.05;
+      const netZ = land.z + NET_SIDE;
+      const cxThen = S.X + S.dir * S.v * (land.t - S.start);
+      if (Math.hypot(cxThen - netX, S.Z - netZ) < 2.4) after = Math.max(0, now.L - land.t);
     }
     const eff = S.age + 1.5 * after; // it swims off faster once the net has landed
     const u = Math.min(1, eff / S.T);
@@ -744,7 +749,8 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   function draw(t: number) {
     const dt = Math.min(0.1, Math.max(0, t - lastT));
     lastT = t;
-    const T = simClock(); // the world's clock: positions are read from it, not accumulated
+    const now = localNow(); // the viewer's local time: positions are read from it, not accumulated
+    const E = epochNow(); // for things that only drift
     // theme cross-fade
     if (fade < 1) {
       fade = Math.min(1, fade + 0.04);
@@ -766,7 +772,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
       p.rotation.z = palmBase[i].z + Math.sin(t * 0.7 + i * 0.9) * 0.03;
     });
 
-    stepFisher(t, T);
+    stepFisher(t, now);
     // the camera glides toward the page's part of the coast
     if (Math.abs(panTo - panNow) > 0.05) {
       panNow += (panTo - panNow) * Math.min(1, dt * 2.2);
@@ -775,30 +781,35 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     clouds.forEach((c) => {
       // where the wind has got it to by now, wrapped round the width of the sky
       const R = 1500 * c.k;
-      c.g.position.x = ((((c.x0 + c.speed * T + R) % (2 * R)) + 2 * R) % (2 * R)) - R;
+      c.g.position.x = ((((c.x0 + c.speed * E + R) % (2 * R)) + 2 * R) % (2 * R)) - R;
     });
     boats.forEach((b, i) => {
       const base = boatBase[i];
-      const x = base.p.x + (i === 0 ? fs.fx : Math.sin(t * 0.04 + i * 2) * 0.3);
-      const z = base.p.z;
-      b.position.set(x, base.p.y + wave(x, z, t), z);
+      const x = i === 0 ? fs.x : base.p.x + Math.sin(t * 0.04 + i * 2) * 0.3;
+      const z = i === 0 ? fs.z : base.p.z;
+      // the canoe moves in depth (out to its patch and back to its mooring), and
+      // is drawn smaller the farther off it is
+      const f = i === 0 ? CANOE_Z / z : 1;
+      b.scale.copy(base.s).multiplyScalar(f);
+      b.position.set(x, base.p.y * f + wave(x, z, t), z);
       // rock with the water slope under the hull
-      const sl = (wave(x + 0.3, z, t) - wave(x - 0.3, z, t)) / 0.6;
-      const sw = (wave(x, z + 0.2, t) - wave(x, z - 0.2, t)) / 0.4;
+      const sl = (wave(x + 0.3 * f, z, t) - wave(x - 0.3 * f, z, t)) / (0.6 * f);
+      const sw = (wave(x, z + 0.2 * f, t) - wave(x, z - 0.2 * f, t)) / (0.4 * f);
       b.rotation.set(base.r.x + sw * 1.2, base.r.y + (i === 0 ? fs.heading : 0), base.r.z + sl * 1.2);
       if (i === 0) {
-        lantern.position.set(x + 0.45 * Math.cos(fs.heading), b.position.y + 0.3, z + 0.2);
-        refl.position.set(x, 0.014, z + 0.8);
-        placeNet(t, T, x, b.position.y, z);
+        lantern.position.set(x + 0.45 * f * Math.cos(fs.heading), b.position.y + 0.3 * f, z + 0.2 * f);
+        refl.position.set(x, 0.014, z + 0.8 * f);
+        refl.scale.set(1.3 * f, 1, 0.9 * f);
+        placeNet(t, now.L, x, b.position.y, z);
       }
     });
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
 
-    stepSchools(t, T);
+    stepSchools(t, now);
 
     gulls.forEach((s) => {
       const span = 90;
-      const x = ((((s.x + T * s.speed) % span) + span) % span) - span / 2;
+      const x = ((((s.x + TZ_SEED * 11 + E * s.speed) % span) + span) % span) - span / 2;
       s.g.position.set(x, s.y + Math.sin(t * 0.8 + s.i) * 0.25, s.z);
       // a few quick beats, then a glide
       const beat = Math.sin(t * 4.5 + s.i * 2);
