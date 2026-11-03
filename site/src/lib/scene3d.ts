@@ -800,6 +800,11 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   const applyView = () => {
     camera.setViewOffset(view.w, view.h, (panNow - VB_W / 2) * view.s, -(view.horizonPx - view.h / 2), view.w, view.h);
     camera.updateProjectionMatrix();
+    // the sun and moon sit in the scene, not on the screen: the page places them
+    // from these (px per drawing unit, and how far the pan is from the middle)
+    const sky = canvas.parentElement;
+    sky?.style.setProperty("--ps", view.s.toFixed(5));
+    sky?.style.setProperty("--pc", (VB_W / 2 - panNow).toFixed(2));
   };
   const frame = () => {
     const w = canvas.clientWidth || 1;

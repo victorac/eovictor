@@ -502,6 +502,14 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
       0 0 0 14px var(--orb-glow),
       0 0 60px 24px var(--orb-glow);
   }
+  /* with the 3D backdrop it is placed in the scene's own units, so when the
+     camera pans along the coast on a phone it moves with the scenery */
+  .scenery[data-3d="on"] .orb {
+    transform: translate(
+      calc(50vw + ((var(--sx, 0.5) * 2400 - 1200 + var(--pc, 0)) * var(--ps, 0.5)) * 1px),
+      calc(var(--sy, 14) * 1vh)
+    );
+  }
   .scenery .stars {
     position: absolute;
     inset: 0 0 40% 0;
