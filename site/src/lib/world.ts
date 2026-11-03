@@ -38,12 +38,14 @@ export const OFFSET = (() => {
 export interface Now {
   L: number;
   day: number; // e.g. 20261104
+  dow: number; // 0 = Sunday
 }
 export function localNow(): Now {
   const d = new Date(Date.now() + OFFSET * 1000);
   return {
     L: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000,
     day: d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(),
+    dow: d.getDay(),
   };
 }
 /** seconds since the epoch, for things that just drift (clouds, gulls) */
@@ -98,10 +100,14 @@ export function shoreRow(x: number) {
 // just off the beach in front of the village
 export const CANOE_X = ((1330 - 1200) * ((F * EYE) / (252 - HORIZON))) / F;
 export const CANOE_Z = -(F * EYE) / (252 - HORIZON);
-const MOOR = (() => {
-  const row = shoreRow(720) + 9;
+/** how wide the sand is at drawing column x (as in the model) */
+export const sandAt = (x: number) =>
+  1.6 + 1.8 * (0.5 + 0.5 * Math.sin(x * 0.021 + 0.5)) * (0.6 + 0.4 * Math.sin(x * 0.07));
+export const DOCK_X = 720; // the drawing column of the landing in front of the village
+export const MOOR = (() => {
+  const row = shoreRow(DOCK_X) + sandAt(DOCK_X) + 1.5; // just beyond the water's edge
   const d = (F * EYE) / (row - HORIZON);
-  return { x: ((720 - 1200) * d) / F, z: -d, h: 0.35 };
+  return { x: ((DOCK_X - 1200) * d) / F, z: -d, h: 0.35 };
 })();
 
 // ── the fisherman ─────────────────────────────────────────────────────────────
@@ -194,7 +200,7 @@ function nextMotorStart(salt: number, tau: number) {
   return { tau, fx: START, h: 0 }; // not reached
 }
 
-interface Session {
+export interface Session {
   depart: number; // leaves the mooring (seconds into the day)
   fishStart: number;
   fishEnd: number;
@@ -230,7 +236,9 @@ export function dayPlan(day: number): Session[] {
   return sessions;
 }
 
+export const BOARD_SECS = 20;
 export interface FisherState {
+  aboard: boolean; // in the boat (otherwise he is ashore, and the boat is empty)
   phase: Phase;
   age: number; // seconds into this phase
   dur: number;
@@ -250,7 +258,16 @@ function transit(
   return { x: p0.x + (p1.x - p0.x) * e, z: p0.z + (p1.z - p0.z) * e, heading };
 }
 
+/** is he in the boat at this moment? */
+export function fisherAboard(now: Now) {
+  return dayPlan(now.day).some((x) => now.L >= x.depart - BOARD_SECS && now.L < x.home + BOARD_SECS);
+}
+
 export function fisherAt(now: Now): FisherState {
+  const st = fisherAtRaw(now);
+  return { ...st, aboard: fisherAboard(now) };
+}
+function fisherAtRaw(now: Now): Omit<FisherState, "aboard"> {
   const { L } = now;
   const plan = dayPlan(now.day);
   let lastHome = 0;

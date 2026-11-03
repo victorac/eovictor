@@ -35,7 +35,7 @@ COLORS = {
     "roof": "#c4694f", "window": "#8fadb8", "trim_1": "#5f8591", "trim_2": "#7a8f74", "trim_3": "#b9945a",
     "foliage": "#8fae8a", "foliage_dark": "#7c9b7a", "foliage_warm": "#a3b286",
     "wood": "#7a6a55", "palm": "#6f9a74", "hull": "#3d6f7d", "sail": "#fcf8ee", "lantern": "#e3b567",
-    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee", "fish": "#5a7a85",
+    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee", "fish": "#5a7a85", "trousers": "#4a4f5a",
 }
 
 # ── the drawing's own functions ───────────────────────────────────────────────
@@ -300,10 +300,13 @@ for c, (cx, n) in enumerate(CLUSTERS):
         y = top + t * (wl_at(x) - 2 - top)
         kind = "2" if rnd(seed + 21) > 0.8 else ("g" if rnd(seed + 17) > 0.5 else "h")
         houses.append((x, y, 0.46 + 0.1 * rnd(seed + 11) + 0.1 * t, 1 + int(rnd(seed + 7) * 4), 1 + int(rnd(seed + 13) * 3), kind, seed))
+HOUSE_DOORS = []
 for x, y, s, w, t, kind, seed in houses:
     d, p = depth_at_screen(x, y)
     M = Matrix.Translation(world(x, d, hat(p, d))) @ Matrix.Rotation((rnd(seed + 31) - 0.5) * 0.3, 4, "Z") @ Matrix.Scale(s * d / F, 4)
     house(M, ["wall", "wall_warm", "wall_cool", "wall_rose"][w - 1], t, kind)
+    f = M @ Vector((-0.5, -18.0, 0))  # just outside the door
+    HOUSE_DOORS.append({"x": round(f.x, 4), "y": round(f.z, 4), "z": round(-f.y, 4)})
 
 # the white church
 def church(M):
@@ -335,7 +338,10 @@ def church(M):
         poly(M, pts, "wall")  # the cross, facing the front
 church_y = wl_at(CHURCH_X) - 2.5
 cd, cp = depth_at_screen(CHURCH_X, church_y)
-church(Matrix.Translation(world(CHURCH_X, cd, hat(cp, cd) - 0.02)) @ Matrix.Scale(0.6 * cd / F, 4))
+CHURCH_M = Matrix.Translation(world(CHURCH_X, cd, hat(cp, cd) - 0.02)) @ Matrix.Scale(0.6 * cd / F, 4)
+church(CHURCH_M)
+cf = CHURCH_M @ Vector((0, -16.0, 0))
+CHURCH_DOOR = {"x": round(cf.x, 4), "y": round(cf.z, 4), "z": round(-cf.y, 4)}
 village = make_object("Village", bm, VIL)
 
 # ── palms along the beach ────────────────────────────────────────────────────
@@ -495,6 +501,20 @@ fin([(0.1, 0, -0.12), (0.0, 0, -0.26), (-0.16, 0, -0.1)])    # belly
 fin([(0.2, 0, -0.04), (0.02, 0.02, -0.18), (0.0, 0, -0.04)])  # pectoral
 make_object("Fish", bm, ["fish"], triangulate=False)
 
+
+# ── a person (the site draws many, tinted differently): feet at the origin ────
+bm = bmesh.new()
+def pcone(r1, r2, h, z0, mat):
+    r = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=r1, radius2=r2, depth=h, matrix=Matrix.Translation((0, 0, z0 + h / 2)))
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = ["shirt", "skin", "trousers"].index(mat); f.smooth = False
+pcone(0.014, 0.011, 0.04, 0.0, "trousers")  # legs
+pcone(0.024, 0.017, 0.05, 0.04, "shirt")    # body
+r = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.017, matrix=Matrix.Translation((0, 0, 0.108)))
+for f in {f for v in r["verts"] for f in v.link_faces}:
+    f.material_index = 1; f.smooth = False
+make_object("Person", bm, ["shirt", "skin", "trousers"], triangulate=False)
+
 # the far sail
 bm = bmesh.new()
 def sail_poly(pts, mat, M):
@@ -524,6 +544,21 @@ W_, H_ = 1600, 300
 cam.data.shift_y = -((172.0 - 150.0) / 300.0) * (H_ / W_)
 bpy.context.scene.render.resolution_x = W_
 bpy.context.scene.render.resolution_y = H_
+
+
+# ── where people can go: the doors, the church, and the shore ────────────────
+import json
+def surface_pt(x, d):
+    p = profile(x)
+    return {"x": round((x - 1200.0) * d / F, 4), "y": round(max(0.0, hat(p, d)), 4), "z": round(-d, 4)}
+street, beach, edge = [], [], []
+for x in range(-160, 1500, 40):
+    p = profile(x)
+    street.append(surface_pt(x, p["dw"] * 1.04))          # just inland of the sand
+    beach.append(surface_pt(x, (p["d0"] + p["dw"]) / 2))  # on the sand
+    edge.append(surface_pt(x, p["d0"] * 1.001))           # at the water
+json.dump({"doors": HOUSE_DOORS, "church": CHURCH_DOOR, "street": street, "beach": beach, "edge": edge,
+           "streetX": list(range(-160, 1500, 40))}, open(ROOT + "/public/scene/village.json", "w"))
 
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
 result = {o.name: tris(o) for o in col.objects if o.type == "MESH" and not o.name.startswith("Palm_")}

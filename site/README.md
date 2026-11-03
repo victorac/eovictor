@@ -99,6 +99,14 @@ The scene behind the feed is built in Blender (`art/build_town.py` makes `art/to
   different each day) for a morning session; back and resting through midday; out again in the
   afternoon (about 15:30) until dusk. While fishing he repeats a five-minute round of three spots
   each way (motoring, casting, waiting, hauling), turning at the far end of his patch.
+- **The village's people** (`src/lib/people.ts`) have homes and days. They walk along paths built
+  from the real house doors, the church door and the shore (`art/build_town.py` writes
+  `public/scene/village.json` next to the model). The fisherman lives in a house: he walks down to
+  the moored boat, steps aboard 20 s before it sets out, and 20 s after it ties up he walks home;
+  his wife waits on the beach for the boat. The rest are three commuters who leave along the shore
+  in the morning and come back in the evening, a churchgoer, three children who play on the beach
+  in the afternoon, a couple who stroll at dusk, and someone who sits out in front of their house.
+  On Sundays several walk to the church for mass. At night everyone is indoors.
 - **Fish** pass more often at dawn and dusk and least in the dead of night, one school at a time,
   never crossing. Clouds and gulls differ between timezones.
 - **Looking at another moment:** `?at=HH:MM` jumps to that time of day (then carries on), and

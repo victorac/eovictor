@@ -36,6 +36,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { arcOf } from "./sky";
 import { CANOE_Z, EYE, F, FISH_MAX, HORIZON, TZ_SEED, VB_H, VB_W, epochNow, fisherAt, fisherLanding, localNow, schoolAt, type Now, type Phase } from "./world";
+import { PEOPLE, peopleAt, setVillage } from "./people";
 
 
 // ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
@@ -170,6 +171,7 @@ function readPalette(): Palette {
     sail: v("--boat"),
     lantern: warm,
     skin: new Color(dark ? "#8a6a56" : "#b8876a"),
+    trousers: mix(ink, v("--sea"), 0.35),
     shirt: hot,
     straw: mix(warm, wall, 0.5),
     motor: mix(ink, wall, 0.3),
@@ -256,7 +258,11 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   scene.add(sea);
 
   // models
-  const gltf = await new GLTFLoader().loadAsync("/scene/town.glb");
+  const [gltf, village] = await Promise.all([
+    new GLTFLoader().loadAsync("/scene/town.glb"),
+    fetch("/scene/village.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  if (village) setVillage(village); // the people can walk once their paths are known
   const world = gltf.scene as Group;
   scene.add(world);
 
@@ -333,6 +339,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     fs.last = t;
     const st = fisherAt(now);
     Object.assign(fs, { phase: st.phase, since: st.start, until: st.dur, x: st.x, z: st.z, heading: st.heading });
+    [fisherBody, armR, armL].forEach((o) => o && (o.visible = st.aboard)); // ashore he walks about as one of the villagers
     const age = st.age;
     let tR = -0.85 + Math.sin(t * 2.3) * 0.03; // right hand back on the engine
     let tL = -0.1;
@@ -647,6 +654,43 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     fishMesh.instanceMatrix.needsUpdate = true;
   };
 
+  // ── people ───────────────────────────────────────────────────────────────
+  // The villagers (lib/people.ts) are one small model drawn once per person, each
+  // with their own shirt colour. Where each one is, and whether they are out in
+  // the open at all, is read off the viewer's local time.
+  const personSrc = world.getObjectByName("Person");
+  personSrc?.removeFromParent();
+  const SHIRTS = ["#c4694f", "#4e8c84", "#c29a3c", "#5b7fa6", "#8c6f9e", "#b0707d", "#3d8cae", "#7a9a65", "#b5776a", "#6f88a8", "#a59255", "#8a7aa5"];
+  const shirtMat = new MeshLambertMaterial({ color: 0xffffff }); // tinted per person
+  shirtMat.clippingPlanes = [surface];
+  const peopleMeshes: InstancedMesh[] = [];
+  personSrc?.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    const name = (m.material as Material).name;
+    const im = new InstancedMesh(m.geometry, name === "shirt" ? shirtMat : (mats.get(name) as Material), PEOPLE.length);
+    im.frustumCulled = false;
+    if (name === "shirt") PEOPLE.forEach((p, i) => im.setColorAt(i, new Color(SHIRTS[p.tint % SHIRTS.length])));
+    scene.add(im);
+    peopleMeshes.push(im);
+  });
+  const personDummy = new Object3D();
+  const stepPeople = (t: number, now: Now) => {
+    const ps = peopleAt(now);
+    ps.forEach((s, i) => {
+      const walk = s.moving ? Math.sin(t * 7 + i * 1.7) : 0; // a little bob and sway as they walk
+      personDummy.position.set(s.x, s.y + Math.abs(walk) * 0.004, s.z);
+      personDummy.rotation.set(0, s.heading, walk * 0.06);
+      personDummy.scale.setScalar(s.visible ? 1 : 0.0001); // indoors, or away: not there at all
+      personDummy.updateMatrix();
+      peopleMeshes.forEach((im) => im.setMatrixAt(i, personDummy.matrix));
+    });
+    peopleMeshes.forEach((im) => {
+      im.count = ps.length;
+      im.instanceMatrix.needsUpdate = true;
+    });
+  };
+
   // ── theme ────────────────────────────────────────────────────────────────
   let target = readPalette();
   const current: Palette = Object.fromEntries(Object.entries(target).map(([k, c]) => [k, c.clone()]));
@@ -806,6 +850,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     if (lantern.intensity) lantern.intensity = 2.1 + Math.sin(t * 7) * 0.12 + Math.sin(t * 3.1) * 0.08;
 
     stepSchools(t, now);
+    stepPeople(t, now);
 
     gulls.forEach((s) => {
       const span = 90;
