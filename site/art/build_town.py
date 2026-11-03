@@ -35,7 +35,7 @@ COLORS = {
     "roof": "#c4694f", "window": "#8fadb8", "trim_1": "#5f8591", "trim_2": "#7a8f74", "trim_3": "#b9945a",
     "foliage": "#8fae8a", "foliage_dark": "#7c9b7a", "foliage_warm": "#a3b286",
     "wood": "#7a6a55", "palm": "#6f9a74", "hull": "#3d6f7d", "sail": "#fcf8ee", "lantern": "#e3b567",
-    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee", "fish": "#5a7a85", "trousers": "#4a4f5a",
+    "skin": "#b8876a", "shirt": "#c4694f", "straw": "#d9c28a", "motor": "#4a5560", "foam": "#fcf8ee", "trim": "#fcf8ee", "fish": "#5a7a85", "trousers": "#4a4f5a", "plaza": "#d8cfb6", "path": "#cfc29a", "field_a": "#a6bd8f", "field_b": "#c6b47e", "crate": "#9a8466",
 }
 
 # ── the drawing's own functions ───────────────────────────────────────────────
@@ -251,10 +251,14 @@ forest = make_object("Forest", bm, FOREST, triangulate=False)
 # ── houses and the church ────────────────────────────────────────────────────
 bm = bmesh.new()
 VIL = ["wall", "wall_warm", "wall_cool", "wall_rose", "roof", "window", "trim_1", "trim_2", "trim_3", "wood"]
+HLAYER = bm.verts.layers.float.new("_house")  # exported as a vertex attribute, so the site can light each house's windows
+CURRENT_HOUSE = [0]
 def poly(M, pts, mat):
     f = bm.faces.new([bm.verts.new(M @ Vector(p)) for p in pts])
     f.material_index = VIL.index(mat)
     f.smooth = False
+    for v in f.verts:
+        v[HLAYER] = CURRENT_HOUSE[0]
 
 def house(M, wall, trim, kind):
     hw, hd = 16.0, 11.0
@@ -301,7 +305,8 @@ for c, (cx, n) in enumerate(CLUSTERS):
         kind = "2" if rnd(seed + 21) > 0.8 else ("g" if rnd(seed + 17) > 0.5 else "h")
         houses.append((x, y, 0.46 + 0.1 * rnd(seed + 11) + 0.1 * t, 1 + int(rnd(seed + 7) * 4), 1 + int(rnd(seed + 13) * 3), kind, seed))
 HOUSE_DOORS = []
-for x, y, s, w, t, kind, seed in houses:
+for hi, (x, y, s, w, t, kind, seed) in enumerate(houses):
+    CURRENT_HOUSE[0] = hi
     d, p = depth_at_screen(x, y)
     M = Matrix.Translation(world(x, d, hat(p, d))) @ Matrix.Rotation((rnd(seed + 31) - 0.5) * 0.3, 4, "Z") @ Matrix.Scale(s * d / F, 4)
     house(M, ["wall", "wall_warm", "wall_cool", "wall_rose"][w - 1], t, kind)
@@ -339,6 +344,7 @@ def church(M):
 church_y = wl_at(CHURCH_X) - 2.5
 cd, cp = depth_at_screen(CHURCH_X, church_y)
 CHURCH_M = Matrix.Translation(world(CHURCH_X, cd, hat(cp, cd) - 0.02)) @ Matrix.Scale(0.6 * cd / F, 4)
+CURRENT_HOUSE[0] = len(houses)  # the church is the last "house"
 church(CHURCH_M)
 cf = CHURCH_M @ Vector((0, -16.0, 0))
 CHURCH_DOOR = {"x": round(cf.x, 4), "y": round(cf.z, 4), "z": round(-cf.y, 4)}
@@ -515,6 +521,126 @@ for f in {f for v in r["verts"] for f in v.link_faces}:
     f.material_index = 1; f.smooth = False
 make_object("Person", bm, ["shirt", "skin", "trousers"], triangulate=False)
 
+
+# ── the harbour, the market, the paths and the fields ────────────────────────
+def tpt(x, d, lift=0.0):
+    """a point on the ground at drawing column x and depth d"""
+    p = profile(x)
+    return world(x, d, max(0.0, hat(p, d)) + lift)
+def site(v):
+    """to the site's coordinates (x right, y up, z toward the camera)"""
+    return {"x": round(v.x, 4), "y": round(v.z, 4), "z": round(-v.y, 4)}
+
+def box_in(bmx, mlist, cx, cy, cz, sx, sy, sz, mat, yaw=0.0, pitch=0.0, origin=(0, 0, 0)):
+    M = (Matrix.Translation(origin) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Translation((cx, cy, cz))
+         @ Matrix.Rotation(pitch, 4, "X") @ Matrix.Diagonal((sx, sy, sz, 1)))
+    r = bmesh.ops.create_cube(bmx, size=1.0, matrix=M)
+    for f in {f for v in r["verts"] for f in v.link_faces}:
+        f.material_index = mlist.index(mat); f.smooth = False
+
+HM = ["wood", "crate", "roof", "trim_3", "wall", "trim_2"]
+bm = bmesh.new()
+
+# the wharf: a quay along the shore, with the boat moored alongside its front edge
+DOCK = 720
+pd = profile(DOCK)
+d_edge = pd["d0"]
+d_moor = F * EYE / (wl_at(DOCK) + sand_at(DOCK) + 1.5 - HZ)
+d_front = d_moor + 0.14
+d_back = d_edge + 0.12
+d_mid = (d_front + d_back) / 2
+X_mid = (DOCK - 1200.0) * d_mid / F
+box_in(bm, HM, X_mid, d_mid, 0.04, 1.35, d_back - d_front, 0.03, "wood")
+for k in range(5):
+    box_in(bm, HM, X_mid - 0.6 + k * 0.3, d_front, 0.05, 0.03, 0.03, 0.1, "trim_2")  # posts along the front
+for k in range(3):
+    box_in(bm, HM, X_mid - 0.35 + k * 0.35, d_back - 0.1, 0.09, 0.07, 0.05, 0.05, "crate")  # crates for the catch
+WHARF = site(Vector((X_mid, d_mid, 0.06)))
+
+# the market: three stalls along the street between the landing and the church
+STALLS = []
+for i, sx in enumerate((748, 775, 802)):
+    p = profile(sx)
+    d = p["dw"] * 1.045
+    base = tpt(sx, d)
+    org = (base.x, base.y, base.z)
+    yaw = (rnd(i + 60) - 0.5) * 0.18
+    for ax in (-0.1, 0.1):
+        for ay in (-0.055, 0.055):
+            box_in(bm, HM, ax, ay, 0.06, 0.012, 0.012, 0.12, "wood", yaw, 0, org)      # posts
+    box_in(bm, HM, 0, -0.045, 0.027, 0.2, 0.05, 0.05, "wood", yaw, 0, org)             # the table
+    box_in(bm, HM, 0, 0, 0.138, 0.26, 0.15, 0.008, "roof" if i % 2 == 0 else "trim_3", yaw, 0.14, org)  # the awning
+    box_in(bm, HM, 0.13, 0.0, 0.015, 0.04, 0.03, 0.03, "crate", yaw, 0, org)
+    box_in(bm, HM, -0.135, 0.01, 0.012, 0.035, 0.03, 0.025, "crate", yaw, 0, org)
+    c, sn = math.cos(yaw), math.sin(yaw)
+    vend = Vector((base.x + (-sn) * 0.075, base.y + c * 0.075, base.z))  # behind the table
+    buy = Vector((base.x + 0.0 + sn * 0.13, base.y - c * 0.13, base.z))   # in front of it
+    STALLS.append({"vendor": site(vend), "buyer": site(buy)})
+make_object("Harbour", bm, HM, triangulate=False)
+
+# paved ground in front of the church, a path up the hill to each field, and the fields
+bm = bmesh.new()
+GM = ["plaza", "path", "field_a", "field_b"]
+def gquad(pts, mat):
+    f = bm.faces.new([bm.verts.new(q) for q in pts]); f.material_index = GM.index(mat); f.smooth = False
+PLAZA = []
+for xi in range(796, 892, 8):
+    for (da, db) in ((1.02, 1.07), (1.07, 1.13)):
+        p0, p1 = profile(xi), profile(xi + 8)
+        gquad([tpt(xi, p0["dw"] * da, 0.004), tpt(xi + 8, p1["dw"] * da, 0.004), tpt(xi + 8, p1["dw"] * db, 0.004), tpt(xi, p0["dw"] * db, 0.004)], "plaza")
+for xi in (800, 822, 862, 884):
+    PLAZA.append(site(tpt(xi, profile(xi)["dw"] * 1.1)))
+
+def ribbon(pts_screen, width=0.05):
+    ws = []
+    for (x, y) in pts_screen:
+        d, p = depth_at_screen(x, y)
+        ws.append(tpt(x, d, 0.005))
+    for a, b in zip(ws, ws[1:]):
+        tx, ty = b.x - a.x, b.y - a.y
+        n = math.hypot(tx, ty) or 1.0
+        nx, ny = -ty / n * width / 2, tx / n * width / 2
+        gquad([a - Vector((nx, ny, 0)), b - Vector((nx, ny, 0)), b + Vector((nx, ny, 0)), a + Vector((nx, ny, 0))], "path")
+    return [site(w) for w in ws]
+PATHS = [
+    ribbon([(562, 207), (592, 198), (530, 191), (582, 184), (516, 177), (548, 171)]),
+    ribbon([(205, 203), (166, 194), (218, 186), (160, 179)]),
+    ribbon([(335, 207), (364, 197), (318, 189), (354, 181), (322, 173)]),
+]
+FIELDS = []
+for (x0, x1, y0, y1) in ((130, 215, 164, 178), (478, 566, 156, 169), (298, 372, 156, 169)):
+    nx_, ny_ = 7, 4
+    grid = {}
+    for i in range(nx_ + 1):
+        for j in range(ny_ + 1):
+            x = x0 + (x1 - x0) * i / nx_
+            y = y0 + (y1 - y0) * j / ny_
+            d, p = depth_at_screen(x, y)
+            grid[i, j] = tpt(x, d, 0.006)
+    for i in range(nx_):
+        for j in range(ny_):
+            gquad([grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]], "field_a" if j % 2 == 0 else "field_b")
+    work = []
+    for (fx, fy) in ((0.25, 0.3), (0.7, 0.35), (0.35, 0.75), (0.8, 0.8)):
+        x = x0 + (x1 - x0) * fx
+        y = y0 + (y1 - y0) * fy
+        d, p = depth_at_screen(x, y)
+        work.append(site(tpt(x, d, 0.006)))
+    FIELDS.append({"work": work})
+make_object("Ground", bm, GM, triangulate=False)
+
+# a few small boats pulled up on the sand
+BEACHED = []
+for i, bx in enumerate((556, 592, 640)):
+    p = profile(bx)
+    d = (p["d0"] + p["dw"]) / 2 * 1.01
+    o = bpy.data.objects.new(f"Beached{i}", cme); col.objects.link(o)
+    o.location = tpt(bx, d, 0.012)
+    s_ = 0.3 + 0.04 * rnd(i + 80)
+    o.scale = (s_, s_, s_)
+    o.rotation_euler = (0.1 * (rnd(i + 70) - 0.5), 0.08 * (rnd(i + 71) - 0.5), (rnd(i + 72) - 0.5) * 0.6)
+    BEACHED.append(site(o.location))
+
 # the far sail
 bm = bmesh.new()
 def sail_poly(pts, mat, M):
@@ -558,7 +684,9 @@ for x in range(-160, 1500, 40):
     beach.append(surface_pt(x, (p["d0"] + p["dw"]) / 2))  # on the sand
     edge.append(surface_pt(x, p["d0"] * 1.001))           # at the water
 json.dump({"doors": HOUSE_DOORS, "church": CHURCH_DOOR, "street": street, "beach": beach, "edge": edge,
-           "streetX": list(range(-160, 1500, 40))}, open(ROOT + "/public/scene/village.json", "w"))
+           "streetX": list(range(-160, 1500, 40)),
+           "wharf": WHARF, "stalls": STALLS, "plaza": PLAZA, "paths": PATHS, "fields": FIELDS, "beached": BEACHED},
+          open(ROOT + "/public/scene/village.json", "w"))
 
 def tris(o): return sum(len(p.vertices) - 2 for p in o.data.polygons)
 result = {o.name: tris(o) for o in col.objects if o.type == "MESH" and not o.name.startswith("Palm_")}

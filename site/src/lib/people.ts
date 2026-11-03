@@ -4,14 +4,15 @@
 // indoors at night, then whatever their kind of person does. Where they are at
 // any moment is read off their day's list of legs, built from the local date,
 // so a reload carries on where the day is. People walk along a path network made
-// from the real house doors, the church door, the street just inland of the
-// sand, the beach and the water's edge (art/build_town.py writes it to
+// from the real places: the house doors, the church and its plaza, the market
+// stalls, the wharf, the street just inland of the sand, the beach, the paths
+// up the hill and the fields (art/build_town.py writes it to
 // public/scene/village.json).
 //
 // The fisherman is one of them: he lives in a house, walks down to the boat
-// before he sets out, and walks home when he ties up; his wife meets the boat.
+// before he sets out, and when he ties up he walks to the market with his catch.
 
-import { DOCK_X, MOOR, BOARD_SECS, dayPlan, rng, type Now } from "./world";
+import { BOARD_SECS, DOCK_X, MOOR, dayPlan, rng, type Now } from "./world";
 
 export interface Pt {
   x: number;
@@ -25,6 +26,12 @@ export interface VillageData {
   beach: Pt[];
   edge: Pt[];
   streetX: number[]; // the drawing column of each street/beach/edge node
+  wharf: Pt;
+  stalls: { vendor: Pt; buyer: Pt }[];
+  plaza: Pt[];
+  paths: Pt[][];
+  fields: { work: Pt[] }[];
+  beached: Pt[];
 }
 
 // ── the path network ──────────────────────────────────────────────────────────
@@ -34,7 +41,19 @@ const STREET_MAX_X = 1240; // past here the coast falls away into the distance
 let V: VillageData | null = null;
 let nodes: Pt[] = [];
 let adj: number[][] = [];
-let ids = { church: 0, street: [] as number[], beach: [] as number[], edge: [] as number[], moor: 0, dock: 0 };
+export const ids = {
+  church: 0,
+  street: [] as number[],
+  beach: [] as number[],
+  edge: [] as number[],
+  moor: 0,
+  dock: 0,
+  wharf: 0,
+  vendor: [] as number[],
+  buyer: [] as number[],
+  plaza: [] as number[],
+  field: [] as number[][],
+};
 const pathCache = new Map<string, Pt[]>();
 
 export const villageReady = () => V !== null;
@@ -72,11 +91,53 @@ export function setVillage(data: VillageData) {
   }
   const nearestK = (xSvg: number) => Math.max(0, Math.min(K - 1, Math.round((xSvg + 160) / 40)));
   const svgX = (p: Pt) => (p.x / -p.z) * 1714 + 1200;
-  data.doors.forEach((d, i) => link(i, ids.street[nearestK(svgX(d))]));
-  link(ids.church, ids.street[nearestK(svgX(data.church))]);
+  const nearestStreetTo = (p: Pt) => ids.street[nearestK(svgX(p))];
+  data.doors.forEach((d, i) => link(i, nearestStreetTo(d)));
+  link(ids.church, nearestStreetTo(data.church));
   ids.dock = ids.edge[nearestK(DOCK_X)];
+  // the wharf runs out from the landing; the boat is moored beside it
+  ids.wharf = add(data.wharf);
+  link(ids.wharf, ids.dock);
   ids.moor = add({ x: MOOR.x, y: 0, z: MOOR.z });
-  link(ids.moor, ids.dock);
+  link(ids.moor, ids.wharf);
+  // the market: behind each stall's table and in front of it
+  ids.vendor = [];
+  ids.buyer = [];
+  data.stalls.forEach((s) => {
+    const v = add(s.vendor);
+    const b = add(s.buyer);
+    ids.vendor.push(v);
+    ids.buyer.push(b);
+    link(v, b);
+    link(v, nearestStreetTo(s.vendor));
+    link(b, nearestStreetTo(s.buyer));
+  });
+  // paved ground in front of the church
+  ids.plaza = data.plaza.map((p) => {
+    const n = add(p);
+    link(n, nearestStreetTo(p));
+    link(n, ids.church);
+    return n;
+  });
+  // paths up the hill, each ending among the work spots of a field
+  ids.field = data.fields.map((f) => f.work.map((w) => add(w)));
+  ids.field.forEach((ws) => ws.forEach((a, i) => ws.forEach((b, j) => i < j && link(a, b))));
+  data.paths.forEach((path) => {
+    const pn = path.map((p) => add(p));
+    pn.forEach((n, i) => i > 0 && link(pn[i - 1], n));
+    link(pn[0], nearestStreetTo(path[0]));
+    // the end of the path to the nearest field spot
+    let best = -1;
+    let bd = Infinity;
+    ids.field.flat().forEach((fnode) => {
+      const d = dist(nodes[fnode], path[path.length - 1]);
+      if (d < bd) {
+        bd = d;
+        best = fnode;
+      }
+    });
+    link(pn[pn.length - 1], best);
+  });
 }
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -117,7 +178,8 @@ interface Leg {
   t1: number;
   kind: "stay" | "walk";
   hidden: boolean; // indoors, away from the picture, or aboard the boat
-  at?: Pt; // where a stay is
+  node?: number; // where a stay is
+  at?: Pt;
   pts?: Pt[];
   cum?: number[];
 }
@@ -132,7 +194,7 @@ class Builder {
   /** stay put (out of sight or not) until the given time */
   stay(until: number, hidden: boolean) {
     if (until > this.t) {
-      this.legs.push({ t0: this.t, t1: until, kind: "stay", hidden, at: nodes[this.node] });
+      this.legs.push({ t0: this.t, t1: until, kind: "stay", hidden, node: this.node, at: nodes[this.node] });
       this.t = until;
     }
     return this;
@@ -158,7 +220,7 @@ class Builder {
   }
 }
 
-export type Role = "fisherman" | "wife" | "commuter" | "elder" | "kid" | "stroller" | "sitter";
+export type Role = "fisherman" | "wife" | "commuter" | "elder" | "kid" | "stroller" | "sitter" | "vendor" | "buyer" | "farmer";
 export interface Person {
   id: number;
   role: Role;
@@ -167,6 +229,8 @@ export interface Person {
   dx?: number; // always a little to one side, so two who walk together are not on top of each other
   out?: number; // hours: when a commuter leaves…
   back?: number; // …and gets back
+  stall?: number; // which stall a vendor keeps
+  field?: number; // which field a farmer works
 }
 export const PEOPLE: Person[] = [
   { id: 0, role: "fisherman", home: 15, tint: 0 },
@@ -181,6 +245,14 @@ export const PEOPLE: Person[] = [
   { id: 9, role: "stroller", home: 19, tint: 9 },
   { id: 10, role: "stroller", home: 19, tint: 10, dx: 0.06 },
   { id: 11, role: "sitter", home: 20, tint: 11 },
+  { id: 12, role: "vendor", home: 12, tint: 12, stall: 1 },
+  { id: 13, role: "vendor", home: 16, tint: 13, stall: 2 },
+  { id: 14, role: "buyer", home: 18, tint: 14 },
+  { id: 15, role: "buyer", home: 14, tint: 15 },
+  { id: 16, role: "buyer", home: 8, tint: 16 },
+  { id: 17, role: "farmer", home: 5, tint: 17, field: 1 },
+  { id: 18, role: "farmer", home: 4, tint: 18, field: 0 },
+  { id: 19, role: "farmer", home: 3, tint: 19, field: 2 },
 ];
 
 const H = 3600;
@@ -218,23 +290,26 @@ function planFor(p: Person, day: number, dow: number): Leg[] {
   const jitter = (h: number, spread: number) => (h + (r() - 0.5) * spread) * H;
   const home = p.home;
   const b = new Builder(home);
+  const sessions = dayPlan(day);
   const massFor = () => {
     // a walk to church, an hour inside, a walk home
     b.stay(jitter(8.6, 0.4) - b.walkSecs(ids.church), true).go(ids.church).stay(b.t + (60 + r() * 8) * 60, true).go(home);
   };
 
-  if (p.role === "fisherman" || p.role === "wife") {
-    const sessions = dayPlan(day);
+  if (p.role === "fisherman") {
     for (const s of sessions) {
-      if (p.role === "fisherman") {
-        // down to the boat, aboard 20 s before it sets out; off it 20 s after it ties up, and home
-        const there = b.node === home ? b.walkSecs(ids.moor) : 0;
-        b.stay(s.depart - BOARD_SECS - there, true).go(ids.moor).stay(s.home + BOARD_SECS, true).go(home);
-      } else {
-        // she is at the beach when the boat comes in, and walks home with him
-        const there = b.walkSecs(ids.dock);
-        b.stay(s.home - 360 - there, true).go(ids.dock).stay(s.home + BOARD_SECS + 0.5, false).go(home);
-      }
+      // down to the boat, aboard 20 s before it sets out; off it 20 s after it ties up,
+      // then to the market with the catch, and home
+      const there = b.walkSecs(ids.moor);
+      b.stay(s.depart - BOARD_SECS - there, true).go(ids.moor).stay(s.home + BOARD_SECS, true);
+      b.go(ids.vendor[0]).stay(b.t + (22 + r() * 8) * 60, false).go(home);
+    }
+  } else if (p.role === "wife") {
+    for (const s of sessions) {
+      // she is at the beach when the boat comes in, and goes with him to the market stall
+      const there = b.walkSecs(ids.dock);
+      b.stay(s.home - 360 - there, true).go(ids.dock).stay(s.home + BOARD_SECS + 0.5, false);
+      b.go(ids.buyer[0]).stay(b.t + (22 + r() * 8) * 60, false).go(home);
     }
   } else if (p.role === "commuter") {
     if (sunday) massFor();
@@ -266,10 +341,35 @@ function planFor(p: Person, day: number, dow: number): Leg[] {
   } else if (p.role === "sitter") {
     // sits out in front of the house in the late afternoon
     b.stay(jitter(16.6, 0.6), true).stay(jitter(18.6, 0.6), false);
+  } else if (p.role === "vendor") {
+    // keeps a stall in the morning and again when the evening boat is in; not on Sunday mornings
+    const spot = ids.vendor[p.stall!];
+    if (sunday) massFor();
+    else b.stay(jitter(6.8, 0.5) - b.walkSecs(spot), true).go(spot).stay(jitter(11.4, 0.5), false).go(home);
+    b.stay(jitter(16.6, 0.5) - b.walkSecs(spot), true).go(spot).stay(jitter(19.6, 0.5), false).go(home);
+  } else if (p.role === "buyer") {
+    // comes down to the market a few minutes after each boat has come in
+    if (sunday) massFor();
+    const spot = ids.buyer[1 + (p.id % 2)];
+    for (const s of sessions) {
+      b.stay(s.home + (6 + r() * 10) * 60 - b.walkSecs(spot), true).go(spot).stay(b.t + (7 + r() * 8) * 60, false).go(home);
+    }
+  } else if (p.role === "farmer") {
+    // up the hill path to the field, morning and afternoon
+    const spots = ids.field[p.field!];
+    if (sunday) massFor();
+    else {
+      const work: [number, number][] = [[7.0, 4.0], [15.0, 2.6]];
+      for (const [at, hrs] of work) {
+        b.stay(jitter(at, 0.5) - b.walkSecs(spots[0]), true).go(spots[0]);
+        wander(b, b.t + (hrs + (r() - 0.5) * 0.6) * H, spots, r, 0.04);
+        b.go(home);
+      }
+    }
   }
   b.stay(86400, true); // indoors for the night
   planCache.set(key, b.legs);
-  if (planCache.size > 60) planCache.delete(planCache.keys().next().value as string);
+  if (planCache.size > 120) planCache.delete(planCache.keys().next().value as string);
   return b.legs;
 }
 
@@ -282,6 +382,8 @@ export interface PersonState {
   heading: number; // about the vertical, as for boats
   moving: boolean;
   tint: number;
+  /** while out of sight: which place they are in (a house's index, the church, or -1) */
+  indoors: number;
 }
 
 function stateOf(p: Person, L: number, day: number, dow: number): PersonState {
@@ -295,7 +397,10 @@ function stateOf(p: Person, L: number, day: number, dow: number): PersonState {
   }
   if (leg.kind === "stay") {
     const at = leg.at!;
-    return { id: p.id, visible: !leg.hidden, x: at.x + (p.dx ?? 0), y: at.y, z: at.z, heading: 0, moving: false, tint: p.tint };
+    return {
+      id: p.id, visible: !leg.hidden, x: at.x + (p.dx ?? 0), y: at.y, z: at.z, heading: 0, moving: false, tint: p.tint,
+      indoors: leg.hidden ? leg.node! : -1,
+    };
   }
   const u = Math.min(1, Math.max(0, (L - leg.t0) / (leg.t1 - leg.t0)));
   const total = leg.cum![leg.cum!.length - 1];
@@ -315,6 +420,7 @@ function stateOf(p: Person, L: number, day: number, dow: number): PersonState {
     heading: Math.atan2(-(bpt.z - a.z), bpt.x - a.x),
     moving: true,
     tint: p.tint,
+    indoors: -1,
   };
 }
 
@@ -322,4 +428,31 @@ function stateOf(p: Person, L: number, day: number, dow: number): PersonState {
 export function peopleAt(now: Now): PersonState[] {
   if (!V) return [];
   return PEOPLE.map((p) => stateOf(p, now.L, now.day, now.dow));
+}
+
+// ── lights in the windows ─────────────────────────────────────────────────────
+// A house's windows are lit while someone is at home and awake. People wake and go
+// to bed at times of their own; the fisherman's house is up before he sets out.
+// Houses with nobody in the simulation get a lit evening of their own, so the
+// village is not half dark. The church is lit while anyone is inside it.
+export const HOUSES = 22; // the church is index 22
+export function windowLights(now: Now, states: PersonState[]): number[] {
+  const hour = now.L / H;
+  const lit = new Array(HOUSES + 1).fill(0);
+  const sessions = dayPlan(now.day);
+  const byId: Record<number, PersonState> = {};
+  states.forEach((s) => (byId[s.id] = s));
+  for (let h = 0; h < HOUSES; h++) {
+    const r = rng(now.day * 53 + h * 7919 + 11);
+    let wake = 5.3 + r() * 1.1;
+    const bed = 21.2 + r() * 2.4;
+    const residents = PEOPLE.filter((p) => p.home === h);
+    if (residents.some((p) => p.role === "fisherman")) wake = Math.min(wake, sessions[0].depart / H - 0.8);
+    if (residents.some((p) => p.role === "vendor" || p.role === "farmer")) wake = Math.min(wake, 5.6);
+    const awake = hour >= wake && hour < bed;
+    const occupied = residents.length ? residents.some((p) => byId[p.id]?.indoors === h) : true;
+    lit[h] = awake && occupied ? 1 : 0;
+  }
+  lit[HOUSES] = states.some((s) => s.indoors === ids.church) ? 1 : 0;
+  return lit;
 }

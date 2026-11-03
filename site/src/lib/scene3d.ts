@@ -36,7 +36,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { arcOf } from "./sky";
 import { CANOE_Z, EYE, F, FISH_MAX, HORIZON, TZ_SEED, VB_H, VB_W, epochNow, fisherAt, fisherLanding, localNow, schoolAt, type Now, type Phase } from "./world";
-import { PEOPLE, peopleAt, setVillage } from "./people";
+import { HOUSES, PEOPLE, peopleAt, setVillage, windowLights } from "./people";
 
 
 // ── waves: used by the sea shader and, in JS, to rock the boats ─────────────
@@ -172,6 +172,11 @@ function readPalette(): Palette {
     lantern: warm,
     skin: new Color(dark ? "#8a6a56" : "#b8876a"),
     trousers: mix(ink, v("--sea"), 0.35),
+    plaza: mix(mix(wall, warm, 0.3), wall, 0.5),
+    path: mix(mix(wall, warm, 0.3), ink, 0.1),
+    field_a: mix(front, warm, 0.2),
+    field_b: mix(warm, front, 0.45),
+    crate: mix(warm, ink, 0.45),
     shirt: hot,
     straw: mix(warm, wall, 0.5),
     motor: mix(ink, wall, 0.3),
@@ -300,6 +305,30 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
          transformed.x += 0.012 * sin(uWind * 1.1 + position.x * 7.0 + position.y * 3.0);`,
       );
     };
+  }
+
+  // Each house's windows are lit or dark by whether someone is at home and awake
+  // (lib/people.ts). The model gives every window vertex its house number (as the
+  // `_house` attribute); the shader picks that house's light from a short list.
+  const winLit = new Float32Array(HOUSES + 1); // how lit each house is now (fades)
+  const winUniform = { value: new Float32Array(HOUSES + 1) };
+  const winOff = { value: new Color() }; // the glass when the light is out
+  const windowMat = mats.get("window") as MeshBasicMaterial | undefined;
+  if (windowMat) {
+    windowMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uLit = winUniform;
+      sh.uniforms.uOff = winOff;
+      sh.vertexShader =
+        "attribute float _house;\nvarying float vHouse;\n" +
+        sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vHouse = _house;");
+      sh.fragmentShader =
+        `uniform float uLit[${HOUSES + 1}];\nuniform vec3 uOff;\nvarying float vHouse;\n` +
+        sh.fragmentShader.replace(
+          "vec4 diffuseColor = vec4( diffuse, opacity );",
+          "vec4 diffuseColor = vec4( mix( uOff, diffuse, uLit[int( vHouse + 0.5 )] ), opacity );",
+        );
+    };
+    winUniform.value.fill(1);
   }
 
   const palms = world.children.filter((c) => c.name.startsWith("Palm_"));
@@ -660,7 +689,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
   // the open at all, is read off the viewer's local time.
   const personSrc = world.getObjectByName("Person");
   personSrc?.removeFromParent();
-  const SHIRTS = ["#c4694f", "#4e8c84", "#c29a3c", "#5b7fa6", "#8c6f9e", "#b0707d", "#3d8cae", "#7a9a65", "#b5776a", "#6f88a8", "#a59255", "#8a7aa5"];
+  const SHIRTS = ["#c4694f", "#4e8c84", "#c29a3c", "#5b7fa6", "#8c6f9e", "#b0707d", "#3d8cae", "#7a9a65", "#b5776a", "#6f88a8", "#a59255", "#8a7aa5", "#d08a5a", "#6a9a9a", "#b8a05a", "#7a8fb5", "#9a7aa5", "#c27a85", "#5a9a82", "#9aab65"];
   const shirtMat = new MeshLambertMaterial({ color: 0xffffff }); // tinted per person
   shirtMat.clippingPlanes = [surface];
   const peopleMeshes: InstancedMesh[] = [];
@@ -675,8 +704,21 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     peopleMeshes.push(im);
   });
   const personDummy = new Object3D();
+  let lightsSet = false;
+  let lightsT = 0;
   const stepPeople = (t: number, now: Now) => {
     const ps = peopleAt(now);
+    // the windows follow who is at home (they come on and go off over a few seconds)
+    const dtl = Math.min(0.2, Math.max(0, t - lightsT));
+    lightsT = t;
+    if (ps.length) {
+      const goal = windowLights(now, ps);
+      for (let i = 0; i <= HOUSES; i++) {
+        winLit[i] = lightsSet ? winLit[i] + (goal[i] - winLit[i]) * Math.min(1, dtl * 0.6) : goal[i];
+        winUniform.value[i] = winLit[i];
+      }
+      lightsSet = true;
+    }
     ps.forEach((s, i) => {
       const walk = s.moving ? Math.sin(t * 7 + i * 1.7) : 0; // a little bob and sway as they walk
       personDummy.position.set(s.x, s.y + Math.abs(walk) * 0.004, s.z);
@@ -707,6 +749,7 @@ export async function mountScene(canvas: HTMLCanvasElement): Promise<SceneHandle
     u.uLine.value.copy(current.sea_line);
     u.uHaze.value.copy(current.haze);
     u.uFoam.value.copy(current.foam);
+    winOff.value.copy(dark ? current.sea : current.window); // dark glass at night; by day there is no difference
     reflMat.uniforms.uColor.value.copy(current.sea_line);
     fishMats.forEach((m) => m.color.copy(current.school));
     cloudColors.uTop.value.copy(current.cloud_top);

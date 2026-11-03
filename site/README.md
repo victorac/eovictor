@@ -99,14 +99,21 @@ The scene behind the feed is built in Blender (`art/build_town.py` makes `art/to
   different each day) for a morning session; back and resting through midday; out again in the
   afternoon (about 15:30) until dusk. While fishing he repeats a five-minute round of three spots
   each way (motoring, casting, waiting, hauling), turning at the far end of his patch.
-- **The village's people** (`src/lib/people.ts`) have homes and days. They walk along paths built
-  from the real house doors, the church door and the shore (`art/build_town.py` writes
-  `public/scene/village.json` next to the model). The fisherman lives in a house: he walks down to
-  the moored boat, steps aboard 20 s before it sets out, and 20 s after it ties up he walks home;
-  his wife waits on the beach for the boat. The rest are three commuters who leave along the shore
-  in the morning and come back in the evening, a churchgoer, three children who play on the beach
-  in the afternoon, a couple who stroll at dusk, and someone who sits out in front of their house.
-  On Sundays several walk to the church for mass. At night everyone is indoors.
+- **The village** has real places (made in `art/build_town.py`, written to `public/scene/village.json`
+  for the people): a wharf at the landing where the canoe is moored, small boats pulled up on the
+  sand, three market stalls in the street between the landing and the church, paved ground in front
+  of the church, a zigzag path up the hill to each of three fields, and the house doors. Every
+  window knows its house, so each house's windows are lit by whether someone is at home and awake
+  (the church by whether anyone is inside).
+- **The village's people** (`src/lib/people.ts`) have homes and days. The fisherman lives in a house:
+  he walks down to the moored boat, steps aboard 20 s before it sets out, and 20 s after it ties up
+  he carries his catch to the market stall and then walks home; his wife waits on the beach for the
+  boat and goes with him. Two vendors keep stalls (morning, and again when the evening boat is in),
+  three buyers come down a few minutes after each boat, three farmers go up the hill paths to the
+  fields morning and afternoon, three commuters leave along the shore and come back in the evening,
+  three children play on the beach in the afternoon, a couple strolls at dusk, an elder goes to the
+  church, and a neighbour sits out in front of their house. On Sundays several walk to the church
+  for mass. At night everyone is indoors.
 - **Fish** pass more often at dawn and dusk and least in the dead of night, one school at a time,
   never crossing. Clouds and gulls differ between timezones.
 - **Looking at another moment:** `?at=HH:MM` jumps to that time of day (then carries on), and
