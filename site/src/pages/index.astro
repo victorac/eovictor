@@ -1,6 +1,7 @@
 ---
 import About from "../components/About.astro";
 import CityMap from "../components/CityMap.astro";
+import BayControls from "../components/BayControls.astro";
 import Feed from "../components/Feed.astro";
 import Scenery from "../components/Scenery.astro";
 import Toolbar from "../components/Toolbar.astro";
@@ -20,16 +21,21 @@ import "../styles/globals.css";
   <Toolbar />
   <Feed />
   <About />
+  <BayControls />
 </Layout>
 
 <script>
   const root = document.documentElement;
 
   function applyView() {
-    const view = location.hash === "#about" ? "about" : "feed";
+    const view = location.hash === "#about" ? "about" : location.hash === "#bay" ? "bay" : "feed";
     root.dataset.view = view;
     document.title =
-      view === "about" ? "About · Victor de Abreu Campos" : "Victor de Abreu Campos";
+      view === "about"
+        ? "About · Victor de Abreu Campos"
+        : view === "bay"
+          ? "The bay · Victor de Abreu Campos"
+          : "Victor de Abreu Campos";
     document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
       if (a.dataset.nav === view) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");

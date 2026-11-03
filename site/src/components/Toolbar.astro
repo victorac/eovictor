@@ -9,6 +9,7 @@ import TagFilter from "./TagFilter.astro";
     <nav class="nav" aria-label="Pages">
       <a href="#feed" data-nav="feed">Feed</a>
       <a href="#about" data-nav="about">About</a>
+      <a href="#bay" data-nav="bay">Bay</a>
     </nav>
     <TagFilter />
     <div id="links">
@@ -135,7 +136,8 @@ import TagFilter from "./TagFilter.astro";
   }
 
   /* the filter only means something on the feed */
-  :global([data-view="about"]) :global(.tagfilter) {
+  :global([data-view="about"]) :global(.tagfilter),
+  :global([data-view="bay"]) :global(.tagfilter) {
     display: none;
   }
 
