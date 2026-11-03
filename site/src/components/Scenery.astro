@@ -279,16 +279,6 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
   .scenery[data-3d="on"] svg {
     display: none;
   }
-  /* the sun / moon follows the clock along an arc (set from the script) */
-  .scenery .orb {
-    right: auto;
-    transition:
-      left 60s linear,
-      top 60s linear;
-  }
-  .scenery .orb[data-jump] {
-    transition: none;
-  }
   .scenery {
     position: fixed;
     inset: 0;
@@ -496,8 +486,14 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
   /* sky */
   .scenery .orb {
     position: absolute;
-    top: 13vh;
-    right: 12vw;
+    top: 0;
+    left: 0;
+    /* where it is along its arc comes from the script (--sx: fraction of the
+       width, --sy: vh). A transform, so it moves smoothly; no transition, so a
+       resize or the phone's address bar moving puts it straight to its place
+       instead of sending it sliding around */
+    transform: translate(calc(var(--sx, 0.5) * 100vw), calc(var(--sy, 14) * 1vh));
+    will-change: transform;
     width: clamp(44px, 6vw, 76px);
     aspect-ratio: 1;
     border-radius: 50%;
@@ -549,17 +545,16 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
   const root = document.querySelector<HTMLElement>(".scenery")!;
   const orb = root.querySelector<HTMLElement>(".orb")!;
 
-  // the sun (06–18) or the moon (18–06) crosses the sky from left to right
-  let wasDay: boolean | null = null;
+  // the sun (06–18) or the moon (18–06) crosses the sky from left to right.
+  // Only the time moves it, a little every second; the CSS turns that into a
+  // position, so resizing the window just puts it where it belongs.
   const placeOrb = () => {
-    const { day, t } = arcOf();
-    orb.toggleAttribute("data-jump", wasDay !== null && wasDay !== day);
-    wasDay = day;
-    orb.style.left = `${6 + 88 * t}%`;
-    orb.style.top = `${66 - 52 * Math.sin(Math.PI * t)}vh`;
+    const { t } = arcOf();
+    root.style.setProperty("--sx", (0.06 + 0.88 * t).toFixed(5));
+    root.style.setProperty("--sy", (66 - 52 * Math.sin(Math.PI * t)).toFixed(3));
   };
   placeOrb();
-  setInterval(placeOrb, 60_000);
+  setInterval(placeOrb, 1000);
 
   // the 3D backdrop: loaded once the page is idle, so it never delays the feed
   const start = async () => {

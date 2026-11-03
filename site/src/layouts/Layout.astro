@@ -18,13 +18,22 @@ const { pageTitle } = Astro.props;
     <title>{pageTitle}</title>
     <!-- Day or night from the clock: light from 06:00 to 18:00. Runs before
          first paint so there is no flash; re-checked every minute.
-         `?theme=dark|light` overrides it, for previewing. -->
+         For previewing: `?theme=dark|light` overrides it, and `?at=HH:MM` /
+         `?t=<seconds>` shift the clock (the same offset lib/world.ts uses, so the
+         theme, the sun and moon, and the bay all agree). -->
     <script is:inline>
       (function () {
         var root = document.documentElement;
-        var forced = new URLSearchParams(location.search).get("theme");
+        var q = new URLSearchParams(location.search);
+        var forced = q.get("theme");
+        var off = Number(q.get("t")) || 0;
+        var at = /^(\d{1,2}):(\d{2})$/.exec(q.get("at") || "");
+        if (at) {
+          var n = new Date();
+          off += Number(at[1]) * 3600 + Number(at[2]) * 60 - (n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds());
+        }
         function apply() {
-          var h = new Date().getHours();
+          var h = new Date(Date.now() + off * 1000).getHours();
           var t = forced === "dark" || forced === "light" ? forced : h >= 6 && h < 18 ? "light" : "dark";
           if (root.dataset.theme !== t) root.dataset.theme = t;
         }
