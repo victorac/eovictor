@@ -1,0 +1,196 @@
+---
+// The playground (only in `npm run dev`, at /dev): the real page in a few
+// frames, so a change can be seen on a phone, a tablet and a desktop, by day
+// and by night, at once. Pick the time and theme at the top; the frames reload.
+// Below them, every card of the fallback feed, closed and open, for working on
+// Card.svelte.
+import "../styles/globals.css";
+import Card from "../components/feed/Card.svelte";
+import { fallbackFeed } from "../content/feed";
+
+const frames = [
+  { name: "Phone", w: 375, h: 812 },
+  { name: "Tablet", w: 768, h: 1024 },
+  { name: "Desktop", w: 1280, h: 800 },
+];
+---
+
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Playground</title>
+  </head>
+  <body>
+    <header class="controls">
+      <strong>Playground</strong>
+      <label>
+        Time <input type="range" name="time" min="0" max="1425" step="15" value="600" />
+        <output name="time-out">10:00</output>
+      </label>
+      <label>
+        Theme
+        <select name="theme">
+          <option value="">from the time</option>
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+        </select>
+      </label>
+      <label>
+        View
+        <select name="view">
+          <option value="feed">Feed</option>
+          <option value="about">About</option>
+        </select>
+      </label>
+      <label>
+        Size <input type="range" name="zoom" min="0.25" max="1" step="0.05" value="0.5" />
+      </label>
+      <button type="button" name="reload">Reload</button>
+    </header>
+
+    <main class="frames">
+      {
+        frames.map((f) => (
+          <figure style={`--w:${f.w}px; --h:${f.h}px`}>
+            <figcaption>
+              {f.name} · {f.w}×{f.h}
+            </figcaption>
+            <div class="frame">
+              <iframe width={f.w} height={f.h} title={f.name} loading="lazy" />
+            </div>
+          </figure>
+        ))
+      }
+    </main>
+
+    <section class="cards">
+      <h2>Cards</h2>
+      <p>The fallback entries from content/feed.ts; the theme follows the picker above.</p>
+      <div class="cards__grid">
+        {
+          fallbackFeed.map((e, i) => (
+            <div class="cards__pair">
+              <Card entry={e} index={i} />
+              <Card entry={e} index={i + 100} open />
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <style>
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+      }
+      .controls {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 22px;
+        padding: 12px 20px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--paper-edge);
+        font-size: 0.85rem;
+      }
+      .controls label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .controls output {
+        font-family: var(--mono);
+        min-width: 5ch;
+      }
+      .frames {
+        --zoom: 0.5;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 28px;
+        padding: 20px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        margin-bottom: 6px;
+        font-size: 0.75rem;
+        color: var(--dim);
+      }
+      /* the frame is drawn at its real size, then scaled down to fit */
+      .frame {
+        width: calc(var(--w) * var(--zoom));
+        height: calc(var(--h) * var(--zoom));
+        overflow: hidden;
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+      }
+      .cards {
+        padding: 8px 20px 40px;
+      }
+      .cards h2 {
+        margin: 0 0 4px;
+        font: 600 1.2rem var(--serif);
+      }
+      .cards p {
+        margin: 0 0 16px;
+        color: var(--dim);
+        font-size: 0.85rem;
+      }
+      .cards__grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(540px, 1fr));
+        gap: 16px 28px;
+      }
+      .cards__pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+      iframe {
+        border: 0;
+        transform: scale(var(--zoom));
+        transform-origin: 0 0;
+      }
+    </style>
+
+    <script>
+      const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+      const time = $<HTMLInputElement>('[name="time"]');
+      const timeOut = $<HTMLOutputElement>('[name="time-out"]');
+      const theme = $<HTMLSelectElement>('[name="theme"]');
+      const view = $<HTMLSelectElement>('[name="view"]');
+      const zoom = $<HTMLInputElement>('[name="zoom"]');
+      const frames = document.querySelectorAll("iframe");
+
+      const hhmm = () => {
+        const m = Number(time.value);
+        return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      };
+      const load = () => {
+        const q = new URLSearchParams({ at: hhmm() });
+        if (theme.value) q.set("theme", theme.value);
+        // the cards below follow the same day or night
+        const h = Number(time.value) / 60;
+        document.documentElement.dataset.theme = theme.value || (h >= 6 && h < 18 ? "light" : "dark");
+        const url = `/?${q}#${view.value}`;
+        frames.forEach((f) => (f.src = url));
+      };
+      time.addEventListener("input", () => (timeOut.value = hhmm()));
+      [time, theme, view].forEach((el) => el.addEventListener("change", load));
+      $('[name="reload"]').addEventListener("click", load);
+      zoom.addEventListener("input", () =>
+        document.querySelector<HTMLElement>(".frames")!.style.setProperty("--zoom", zoom.value),
+      );
+      load();
+    </script>
+  </body>
+</html>

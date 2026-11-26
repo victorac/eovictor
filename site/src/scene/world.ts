@@ -9,6 +9,8 @@
 // the same. The testing parameters are `?at=HH:MM` (jump to that time of day,
 // then carry on) and `?t=<seconds>` (shift the clock).
 
+import { boardSecs, fish, fishingTrips } from "./settings";
+
 // shared with art/build_town.py and scene3d.ts
 export const F = 1714; // focal length, in drawing pixels
 export const EYE = 0.75; // camera height above the water
@@ -217,10 +219,7 @@ export function dayPlan(day: number): Session[] {
   const hit = planCache.get(day);
   if (hit) return hit;
   const r = rng(day * 977 + 5);
-  const specs = [
-    { at: 5.0, drift: 0.8, hours: [3.5, 4.5] }, // dawn
-    { at: 15.3, drift: 0.8, hours: [3.0, 4.0] }, // afternoon, into the evening
-  ];
+  const specs = fishingTrips;
   const out = transitSecs(MOOR.x, MOOR.z, PATCH_START.x, PATCH_START.z);
   const sessions = specs.map((s, i) => {
     const depart = (s.at + (r() - 0.5) * s.drift) * 3600;
@@ -236,7 +235,7 @@ export function dayPlan(day: number): Session[] {
   return sessions;
 }
 
-export const BOARD_SECS = 20;
+export const BOARD_SECS = boardSecs;
 export interface FisherState {
   aboard: boolean; // in the boat (otherwise he is ashore, and the boat is empty)
   phase: Phase;
@@ -331,20 +330,14 @@ export function fisherLanding(now: Now): { t: number; x: number; z: number } | n
 }
 
 // ── fish schools ──────────────────────────────────────────────────────────────
-// The day is cut into 40-second slots. In some of them a school passes, at a
+// The day is cut into short slots (settings.ts: fish). In some of them a school passes, at a
 // moment inside the slot; it is always gone before the slot ends, so two schools
 // are never in the water together and never cross. They come more often at dawn
 // and dusk, when fish feed, and least in the dead of night.
 
-export const SCHOOL_EPOCH = 40;
-export const FISH_MAX = 26;
-
-/** how likely a slot at this hour is to have a school */
-export function fishActivity(hour: number) {
-  const bump = (c: number, w: number) => Math.exp(-(((hour - c) / w) ** 2));
-  const night = hour < 4 || hour > 22 ? 0.4 : 1;
-  return Math.min(0.9, (0.28 + 0.38 * bump(6.5, 1.8) + 0.34 * bump(17.5, 1.8)) * night);
-}
+export const SCHOOL_EPOCH = fish.slotSecs;
+export const FISH_MAX = fish.max;
+export const fishActivity = fish.activity;
 
 export interface SchoolPlan {
   start: number; // seconds into the day it begins

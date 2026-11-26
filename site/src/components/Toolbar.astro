@@ -1,6 +1,7 @@
 ---
 import ShiftingPhrases from "./ShiftingPhrases.astro";
-import TagFilter from "./TagFilter.astro";
+import TagFilter from "./feed/TagFilter.svelte";
+import { site } from "../site.config";
 ---
 
 <header class="toolbar">
@@ -10,25 +11,20 @@ import TagFilter from "./TagFilter.astro";
       <a href="#feed" data-nav="feed">Feed</a>
       <a href="#about" data-nav="about">About</a>
     </nav>
-    <TagFilter />
+    <TagFilter client:load />
     <div id="links">
-      <a href="https://linkedin.com/in/victordeac" aria-label="LinkedIn">
-        <img width="16" height="16" src="/InBug-White.png" alt="" />
-        <span>LinkedIn</span>
-      </a>
-      <a href="https://github.com/victorac" aria-label="GitHub">
-        <img
-          width="16"
-          height="16"
-          src="/GitHub_Invertocat_White_Clearspace.svg"
-          alt=""
-        />
-        <span>GitHub</span>
-      </a>
+      {
+        site.links.map((l) => (
+          <a href={l.href} aria-label={l.label}>
+            <img width="16" height="16" src={l.icon} alt="" />
+            <span>{l.label}</span>
+          </a>
+        ))
+      }
       <span class="copy-wrap">
-        <button id="copy-email" aria-label="Copy email address">
+        <button id="copy-email" aria-label="Copy email address" data-email={site.email}>
           <img width="16" height="16" src="/mail.svg" alt="" />
-          <span>hello@eovictor.com</span>
+          <span>{site.email}</span>
         </button>
       </span>
     </div>
@@ -192,5 +188,6 @@ import TagFilter from "./TagFilter.astro";
   import { copyOnClick } from "../lib/copy";
 
   // the pill drops down from the toolbar, since the toolbar is at the top
-  copyOnClick(document.getElementById("copy-email")!, "hello@eovictor.com", { below: true });
+  const button = document.getElementById("copy-email")!;
+  copyOnClick(button, button.dataset.email!, { below: true });
 </script>

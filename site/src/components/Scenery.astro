@@ -258,7 +258,7 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
 </div>
 
 <style is:global>
-  /* the 3D scene (lib/scene3d.ts) fades in over the drawn one, which stays as
+  /* the 3D scene (scene/scene3d.ts) fades in over the drawn one, which stays as
      the fallback when WebGL isn't there */
   .scenery .scene3d {
     position: absolute;
@@ -548,7 +548,7 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
 </style>
 
 <script>
-  import { arcOf } from "../lib/sky";
+  import { arcOf } from "../scene/sky";
 
   const root = document.querySelector<HTMLElement>(".scenery")!;
   const orb = root.querySelector<HTMLElement>(".orb")!;
@@ -570,7 +570,7 @@ const HULL = "M-62 -16 Q 3 4 68 -26 C 50 -4, 30 6, 0 7 C -30 7, -52 0, -62 -16 Z
     try {
       const probe = document.createElement("canvas");
       if (!(probe.getContext("webgl2") || probe.getContext("webgl"))) return;
-      const { mountScene } = await import("../lib/scene3d");
+      const { mountScene } = await import("../scene/scene3d");
       const scene = await mountScene(canvas);
       root.dataset["3d"] = "on";
       const sync = () => scene.setActive(document.documentElement.dataset.view !== "about");

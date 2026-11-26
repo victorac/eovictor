@@ -1,227 +1,23 @@
----
-// CityMap.astro — non-interactive map. Double-click (or a `citymap:toggle`
-// window event) animates between the globe view and the city view.
-interface Props {
-  cityName?: string;
-  regionName?: string;
-  center?: [number, number];
-  focusOffset?: [number, number];
-  width?: string;
-  aspectRatio?: string;
-  fill?: boolean; // true -> fill the parent container (for full-screen backgrounds)
-  utcOffset?: number;
-  timeZone?: string;
-  tzLabel?: string;
-}
-const {
-  cityName = "São Paulo",
-  regionName = "Vila Olímpia",
-  center = [-46.633, -23.5505],
-  focusOffset = [0, 0],
-  width = "96vw",
-  aspectRatio = "3 / 2",
-  fill = false,
-  utcOffset = -3,
-  timeZone = "America/Sao_Paulo",
-  tzLabel,
-} = Astro.props;
-const sizeStyle = fill
-  ? "width:100%; height:100%"
-  : `width:${width}; aspect-ratio:${aspectRatio}`;
----
+// The map behind the About view: the world as a globe, and São Paulo's water,
+// parks and streets when it zooms in. Drawn with d3 into the component's SVG
+// (CityMap.astro, which also holds its styles); everything it needs to know
+// comes from the component's data- attributes.
+import * as d3 from "d3";
+import * as topojson from "topojson-client";
+import type {
+  FeatureCollection,
+  Geometry,
+  GeoJsonProperties,
+  Feature,
+  Polygon,
+} from "geojson";
+import type { Topology, GeometryCollection } from "topojson-specification";
 
-<div
-  id="map-wrap"
-  data-city={cityName}
-  data-region={regionName}
-  data-center={JSON.stringify(center)}
-  data-offset={JSON.stringify(focusOffset)}
-  data-utc={String(utcOffset)}
-  data-tz={timeZone}
-  data-tzlabel={tzLabel ?? cityName}
-  style={sizeStyle}
->
-  <svg
-    id="map"
-    aria-label={`Map of the world; double-click to zoom to ${cityName}`}></svg>
-  <div id="city-label" class="map-label"></div>
-  <div id="region-label" class="map-label"></div>
-  <div id="clock"></div>
-</div>
+import world from "world-atlas/countries-110m.json";
+import { gsap } from "gsap";
+import rewind from "@mapbox/geojson-rewind";
 
-<style is:global>
-  #map-wrap {
-    position: relative;
-    overflow: hidden;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  #map-wrap svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  #map-wrap .country {
-    fill: color-mix(in srgb, var(--ink) 7%, transparent);
-    stroke: color-mix(in srgb, var(--ink) 28%, transparent);
-    stroke-width: calc(0.6px * var(--u, 1));
-  }
-  #map-wrap .tz {
-    fill: color-mix(in srgb, var(--cool) 12%, transparent);
-    stroke: color-mix(in srgb, var(--cool) 40%, transparent);
-    stroke-width: calc(0.6px * var(--u, 1));
-  }
-  #map-wrap .water {
-    fill: var(--map-water);
-    stroke: var(--map-water);
-    stroke-width: calc(1px * var(--u, 1));
-  }
-  #map-wrap .park {
-    fill: var(--map-park);
-    stroke: none;
-  }
-  #map-wrap .street {
-    fill: none;
-    stroke: color-mix(in srgb, var(--ink) 22%, transparent);
-    stroke-width: calc(1px * var(--u, 1));
-    stroke-linecap: round;
-  }
-  #map-wrap .avenue {
-    stroke: color-mix(in srgb, var(--ink) 38%, transparent);
-    stroke-width: calc(1.3px * var(--u, 1));
-  }
-  #map-wrap .highlight {
-    fill: color-mix(in srgb, var(--hot) 12%, transparent);
-    stroke: var(--hot);
-    stroke-width: calc(1.4px * var(--u, 1));
-  }
-
-  /* labels positioned by JS every frame (no css transition). Legible chips so
-     text reads over the streets/highlight beneath it. */
-  #map-wrap .map-label {
-    position: absolute;
-    left: 0;
-    top: 0;
-    will-change: transform;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    opacity: 0;
-    white-space: nowrap;
-    font-family: var(--sans);
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: var(--paper);
-    border: 1px solid var(--paper-edge);
-  }
-  #map-wrap #city-label {
-    color: var(--ink);
-    font-family: var(--serif);
-    font-weight: 600;
-    font-size: 1.2rem;
-    letter-spacing: 0.22em;
-  }
-  #map-wrap #region-label {
-    color: var(--ink);
-    font-weight: 500;
-    font-size: 0.95rem;
-    letter-spacing: 0.14em;
-  }
-
-  #map-wrap .marker {
-    position: absolute;
-    left: 0;
-    top: 0;
-    will-change: transform;
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-    width: 9px;
-    height: 9px;
-    font-family: var(--sans);
-  }
-  #map-wrap .marker .dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--hot);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--hot) 22%, transparent);
-  }
-  #map-wrap .marker .name {
-    position: absolute;
-    left: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    white-space: nowrap;
-    color: var(--ink);
-    font-size: 12px;
-    letter-spacing: 0.12em;
-  }
-
-  #map-wrap .marker .mclock {
-    position: absolute;
-    left: 0%;
-    bottom: 100%;
-    margin-left: 6px;
-    margin-bottom: 4px;
-    white-space: nowrap;
-    color: var(--ink);
-    font-size: 0.6rem;
-    letter-spacing: 0.1em;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* The clock is re-parented to <body> by the script below so it can sit above
-     the scrolling content (the map layer is its own z-index:0 stacking context). */
-  #clock {
-    position: fixed;
-    left: 14px;
-    bottom: 12px;
-    z-index: 6; /* above the map, below the feed (7) and toolbar (100) */
-    opacity: 0.9;
-    padding: 3px 10px;
-    background: var(--paper);
-    border: 1px solid var(--paper-edge);
-    border-radius: 999px;
-    color: var(--ink);
-    font: 400 12px var(--sans);
-    letter-spacing: 0.14em;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    pointer-events: none;
-    transition: opacity 0.6s;
-  }
-  /* the clock belongs to the map, which only shows in the About view */
-  [data-view="feed"] #clock {
-    opacity: 0;
-  }
-
-  /* On phones the content cards span the bottom of the screen: park the clock
-     in the gap between the docked nav (64px) and the first card (96px). */
-  @media (max-width: 767px) {
-    #clock {
-      top: 70px;
-      bottom: auto;
-    }
-  }
-</style>
-
-<script>
-  import * as d3 from "d3";
-  import * as topojson from "topojson-client";
-  import type {
-    FeatureCollection,
-    Geometry,
-    GeoJsonProperties,
-    Feature,
-    Polygon,
-  } from "geojson";
-  import type { Topology, GeometryCollection } from "topojson-specification";
-
-  import world from "world-atlas/countries-110m.json";
-  import { gsap } from "gsap";
-  import rewind from "@mapbox/geojson-rewind";
-
-  const wrap = document.getElementById("map-wrap")!;
+export function mountCityMap(wrap: HTMLElement) {
   const center = JSON.parse(wrap.dataset.center!) as [number, number];
   const offset = JSON.parse(wrap.dataset.offset!) as [number, number];
   const utcOffset = Number(wrap.dataset.utc);
@@ -746,4 +542,4 @@ const sizeStyle = fill
     clearTimeout(rt);
     rt = window.setTimeout(resize, 150);
   });
-</script>
+}

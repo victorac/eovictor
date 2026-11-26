@@ -4,6 +4,8 @@
  * Net result: fewer vertices than the original, but visually smoother.
  *
  * Usage:  node scripts/smooth-geojson.mjs
+ * Reads the raw GeoJSON in data/ and writes the smoothed files the map loads
+ * into public/data/.
  */
 
 import { readFileSync, writeFileSync } from "fs";
@@ -12,12 +14,13 @@ import { createRequire } from "module";
 const require = createRequire(import.meta.url);
 const rewind = require("@mapbox/geojson-rewind");
 
-const DATA_DIR = new URL("../public/data/", import.meta.url);
+const SRC_DIR = new URL("../data/", import.meta.url);
+const OUT_DIR = new URL("../public/data/", import.meta.url);
 
 const FILES = [
-  { src: "sp-water.geojson",   out: "sp-water-smooth.geojson",     tol: 0.0003, chaikin: 2, minRingPts: 6 },
-  { src: "sp-green.geojson",     out: "sp-green-smooth.geojson",     tol: 0.001,  chaikin: 2, minRingPts: 6 },
-  { src: "sp-highlight.geojson", out: "sp-highlight-smooth.geojson", tol: 0,      chaikin: 2, minRingPts: 4 },
+  { src: "sp-water.geojson",   out: "sp-water-smooth.json",     tol: 0.0003, chaikin: 2, minRingPts: 6 },
+  { src: "sp-green.geojson",     out: "sp-green-smooth.json",     tol: 0.001,  chaikin: 2, minRingPts: 6 },
+  { src: "sp-highlight.geojson", out: "sp-highlight-smooth.json", tol: 0,      chaikin: 2, minRingPts: 4 },
 ];
 
 // Douglas-Peucker line simplification
@@ -95,8 +98,8 @@ function processFC(fc, tol, iter, minPts) {
 }
 
 for (const { src, out, tol, chaikin: iter, minRingPts } of FILES) {
-  const inPath  = new URL(src, DATA_DIR);
-  const outPath = new URL(out, DATA_DIR);
+  const inPath  = new URL(src, SRC_DIR);
+  const outPath = new URL(out, OUT_DIR);
 
   const raw = JSON.parse(readFileSync(inPath, "utf8"));
   const processed = processFC(rewind(raw, true), tol, iter, minRingPts);

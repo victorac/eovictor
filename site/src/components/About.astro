@@ -1,15 +1,19 @@
+---
+import { site } from "../site.config";
+---
+
 <section class="about" aria-label="About me">
   <div class="about__stack">
     <div class="about__card">
-      <h1>Victor de Abreu Campos</h1>
-      <p class="about__role">Software Engineer · MSc in Computer Science</p>
-      <p class="about__interests">Data, machine learning, and game development.</p>
-      <p class="about__place">Based in São Paulo.</p>
+      <h1>{site.name}</h1>
+      <p class="about__role">{site.role}</p>
+      <p class="about__interests">{site.interests}</p>
+      <p class="about__place">{site.place}</p>
       <p class="about__links">
-        <a href="https://linkedin.com/in/victordeac">LinkedIn</a>
-        <a href="https://github.com/victorac">GitHub</a>
-        <span class="about__copy"><a class="about__email" href="mailto:hello@eovictor.com" title="Click to copy">hello@eovictor.com</a></span>
-        </span>
+        {site.links.map((l) => <a href={l.href}>{l.label}</a>)}
+        <span class="about__copy"
+          ><a class="about__email" href={`mailto:${site.email}`} title="Click to copy">{site.email}</a></span
+        >
       </p>
     </div>
   </div>

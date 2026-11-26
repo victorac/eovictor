@@ -13,6 +13,9 @@
 // before he sets out, and when he ties up he walks to the market with his catch.
 
 import { BOARD_SECS, DOCK_X, MOOR, dayPlan, rng, type Now } from "./world";
+import { people, walkSpeed, type Person } from "./settings";
+
+export type { Person, Role } from "./settings";
 
 export interface Pt {
   x: number;
@@ -35,7 +38,7 @@ export interface VillageData {
 }
 
 // ── the path network ──────────────────────────────────────────────────────────
-const WALK = 0.09; // world units per second: a village pace, slow enough to watch
+const WALK = walkSpeed;
 const STREET_MAX_X = 1240; // past here the coast falls away into the distance
 
 let V: VillageData | null = null;
@@ -220,40 +223,7 @@ class Builder {
   }
 }
 
-export type Role = "fisherman" | "wife" | "commuter" | "elder" | "kid" | "stroller" | "sitter" | "vendor" | "buyer" | "farmer";
-export interface Person {
-  id: number;
-  role: Role;
-  home: number; // index of the house
-  tint: number;
-  dx?: number; // always a little to one side, so two who walk together are not on top of each other
-  out?: number; // hours: when a commuter leaves…
-  back?: number; // …and gets back
-  stall?: number; // which stall a vendor keeps
-  field?: number; // which field a farmer works
-}
-export const PEOPLE: Person[] = [
-  { id: 0, role: "fisherman", home: 15, tint: 0 },
-  { id: 1, role: "wife", home: 15, tint: 1, dx: 0.05 },
-  { id: 2, role: "commuter", home: 13, tint: 2, out: 6.67, back: 17.3 },
-  { id: 3, role: "commuter", home: 9, tint: 3, out: 7.17, back: 17.8 },
-  { id: 4, role: "commuter", home: 2, tint: 4, out: 6.25, back: 16.8 },
-  { id: 5, role: "elder", home: 17, tint: 5 },
-  { id: 6, role: "kid", home: 10, tint: 6 },
-  { id: 7, role: "kid", home: 11, tint: 7 },
-  { id: 8, role: "kid", home: 7, tint: 8 },
-  { id: 9, role: "stroller", home: 19, tint: 9 },
-  { id: 10, role: "stroller", home: 19, tint: 10, dx: 0.06 },
-  { id: 11, role: "sitter", home: 20, tint: 11 },
-  { id: 12, role: "vendor", home: 12, tint: 12, stall: 1 },
-  { id: 13, role: "vendor", home: 16, tint: 13, stall: 2 },
-  { id: 14, role: "buyer", home: 18, tint: 14 },
-  { id: 15, role: "buyer", home: 14, tint: 15 },
-  { id: 16, role: "buyer", home: 8, tint: 16 },
-  { id: 17, role: "farmer", home: 5, tint: 17, field: 1 },
-  { id: 18, role: "farmer", home: 4, tint: 18, field: 0 },
-  { id: 19, role: "farmer", home: 3, tint: 19, field: 2 },
-];
+export const PEOPLE: Person[] = people;
 
 const H = 3600;
 const nearestStreet = (home: number) => {

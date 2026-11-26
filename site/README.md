@@ -1,46 +1,42 @@
-# Astro Starter Kit: Minimal
+# eovictor.com
 
-```sh
-npm create astro@latest -- --template minimal
-```
+A one-page site: a feed of what I'm working on (from a Google Sheet), an About view
+over a map of São Paulo, and a living coastal village behind it all. Built with
+[Astro](https://docs.astro.build), with the feed as a [Svelte](https://svelte.dev)
+component and the backdrop in three.js.
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+## Where to change things
 
-## 🚀 Project Structure
+| To change | Edit |
+| --- | --- |
+| Name, role, email, links, the toolbar greetings, the feed's sheet | `src/site.config.ts` |
+| Colours, fonts, day and night | `src/styles/globals.css` (CSS variables; everything uses them, the 3D scene too) |
+| A feed card | `src/components/feed/Card.svelte` (markup and its own styles) |
+| The feed board: paging, loading, filtering | `src/components/feed/Feed.svelte`, `gestures.ts`, `TagFilter.svelte` |
+| The toolbar, the About card | `src/components/Toolbar.astro`, `src/components/About.astro` |
+| The map behind About | `src/components/citymap/` (`CityMap.astro` markup and styles, `map.ts` drawing) |
+| The bay: waves, clouds, gulls, fishing trips, fish, villagers | `src/scene/settings.ts` |
+| What each villager does through the day | `planFor` in `src/scene/people.ts` |
+| How a part of the bay is drawn | `src/scene/parts/` (one file each: sea, boats, clouds, gulls, fish, villagers, land, framing) |
+| The 3D models | `art/build_town.py` (see below) |
 
-Inside of your Astro project, you'll see the following folders and files:
+## Commands
 
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
+Run from `site/`:
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
+| Command | Action |
+| :-- | :-- |
+| `npm install` | Install dependencies |
+| `npm run dev` | Dev server at `localhost:4321`; the playground is at `localhost:4321/dev` |
+| `npm run check` | Type-check everything (`.astro`, `.svelte`, `.ts`) |
+| `npm run build` | Build the site to `./dist/` |
+| `npm run preview` | Serve the build locally |
+| `node scripts/smooth-geojson.mjs` | Rebuild the map's smoothed shapes from the raw GeoJSON in `data/` |
 
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
+Pushing to `main` deploys the site (`.github/workflows/site-deploy.yml`).
 
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+**The playground** (`/dev`, only in `npm run dev`) shows the real page in a phone, a tablet and a
+desktop frame at once, at any time of day and in either theme, and every feed card closed and open.
 
 ## The feed (Google Sheet)
 
@@ -52,7 +48,7 @@ first, and kept if the sheet can't be reached.
    the columns and example rows. Set the `date` column to plain text / `yyyy-mm-dd`.
 2. File > Share > Publish to web > pick the tab > **Comma-separated values (.csv)** >
    Publish. Only you can edit the sheet; the published link is read-only.
-3. Paste that link into `SHEET_URL` in `src/content/feed.ts` and deploy once.
+3. Paste that link into `feedSheet` in `src/site.config.ts` and deploy once.
 
 Columns (header names are case-insensitive; only `title` is required):
 
@@ -88,12 +84,14 @@ Published sheets are cached by Google for a few minutes. In `npm run dev`,
 ## The bay (the 3D backdrop)
 
 The scene behind the feed is built in Blender (`art/build_town.py` makes `art/town.blend` and
-`public/scene/town.glb`) and drawn with three.js (`src/lib/scene3d.ts`).
+`public/scene/town.glb`) and drawn with three.js (`src/scene/scene3d.ts`, with each part of the scene in `src/scene/parts/`).
+The knobs (how busy the sea is, the clouds, the fisherman's trips, the fish, the villagers) are in
+`src/scene/settings.ts`.
 
 - **It runs on the viewer's local time**, like the sun and moon: someone in Tokyo and someone in
   São Paulo each see their own morning. Where the fisherman is, whether a school of fish is
   passing, and where the clouds and gulls have got to are all worked out from the time, in
-  `src/lib/world.ts` (pure functions, no stored state, no `Math.random`), so a reload picks up where
+  `src/scene/world.ts` (pure functions, no stored state, no `Math.random`), so a reload picks up where
   the world is. Variety comes from random generators seeded by the local date and time slot.
 - **The fisherman's day:** moored off the village overnight; out at dawn (about 05:00, a little
   different each day) for a morning session; back and resting through midday; out again in the
@@ -105,7 +103,7 @@ The scene behind the feed is built in Blender (`art/build_town.py` makes `art/to
   of the church, a zigzag path up the hill to each of three fields, and the house doors. Every
   window knows its house, so each house's windows are lit by whether someone is at home and awake
   (the church by whether anyone is inside).
-- **The village's people** (`src/lib/people.ts`) have homes and days. The fisherman lives in a house:
+- **The village's people** (`src/scene/people.ts`) have homes and days. The fisherman lives in a house:
   he walks down to the moored boat, steps aboard 20 s before it sets out, and 20 s after it ties up
   he carries his catch to the market stall and then walks home; his wife waits on the beach for the
   boat and goes with him. Two vendors keep stalls (morning, and again when the evening boat is in),

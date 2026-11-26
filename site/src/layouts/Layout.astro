@@ -19,7 +19,7 @@ const { pageTitle } = Astro.props;
     <!-- Day or night from the clock: light from 06:00 to 18:00. Runs before
          first paint so there is no flash; re-checked every minute.
          For previewing: `?theme=dark|light` overrides it, and `?at=HH:MM` /
-         `?t=<seconds>` shift the clock (the same offset lib/world.ts uses, so the
+         `?t=<seconds>` shift the clock (the same offset scene/world.ts uses, so the
          theme, the sun and moon, and the bay all agree). -->
     <script is:inline>
       (function () {

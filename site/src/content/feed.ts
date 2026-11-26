@@ -1,15 +1,12 @@
 import { normalize, sortFeed, type RawEntry } from "../lib/feed";
+import { site } from "../site.config";
 
 /**
- * Published-to-web CSV link of the Google Sheet that holds the feed
- * (Sheets: File > Share > Publish to web > pick the sheet tab > CSV > Publish).
- * Leave empty to use only the entries below. The page shows these first and
- * swaps in the sheet's rows as soon as they load; if the sheet can't be reached
- * these stay on screen.
- *
- * The column layout is in site/feed-sheet-template.csv.
+ * The feed comes from the Google Sheet set in site.config.ts. The page shows
+ * the entries below first and swaps in the sheet's rows as soon as they load;
+ * if the sheet can't be reached these stay on screen.
  */
-export const SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSjTm515cZeiu8blSKPxI7ICsul5cTiyZhC665nN-WeQnjclhOxiLf399YruL_vgnnzBUcC9S3is-3E/pub?gid=1797861150&single=true&output=csv";
+export const SHEET_URL = site.feedSheet;
 
 // Fallback entries. Keep them in step with the sheet if you like; they only show
 // before the sheet loads, or when it is unreachable.

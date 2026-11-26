@@ -1,14 +1,15 @@
 ---
 import About from "../components/About.astro";
-import CityMap from "../components/CityMap.astro";
-import Feed from "../components/Feed.astro";
+import CityMap from "../components/citymap/CityMap.astro";
+import Feed from "../components/feed/Feed.svelte";
 import Scenery from "../components/Scenery.astro";
 import Toolbar from "../components/Toolbar.astro";
 import Layout from "../layouts/Layout.astro";
 import "../styles/globals.css";
+import { site } from "../site.config";
 ---
 
-<Layout pageTitle="Victor de Abreu Campos">
+<Layout pageTitle={site.name}>
   <!-- Two views of one page, switched by the URL hash (#about). The host only
        serves /index.html, so there is no separate route to deploy. -->
   <Scenery />
@@ -18,18 +19,19 @@ import "../styles/globals.css";
   <div id="map-dim"></div>
 
   <Toolbar />
-  <Feed />
+  <Feed client:load />
   <About />
 </Layout>
 
 <script>
   const root = document.documentElement;
+  const name = document.title;
 
   function applyView() {
     const view = location.hash === "#about" ? "about" : "feed";
     root.dataset.view = view;
     document.title =
-      view === "about" ? "About · Victor de Abreu Campos" : "Victor de Abreu Campos";
+      view === "about" ? `About · ${name}` : name;
     document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
       if (a.dataset.nav === view) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");

@@ -1,4 +1,6 @@
 ---
+import { site } from "../site.config";
+
 interface Props {
   centered?: boolean;
   phrases?: string[];
@@ -7,7 +9,7 @@ interface Props {
 
 const {
   centered = false,
-  phrases = ["Oi, é o victor", "Hi, this is Victor", "もしもし、ビクターです"],
+  phrases = site.greetings,
   infinite = true,
 } = Astro.props;
 ---
