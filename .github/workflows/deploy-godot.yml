@@ -70,6 +70,20 @@ jobs:
           unzip -q /tmp/templates.tpz -d /tmp/templates
           mv /tmp/templates/templates ~/.local/share/godot/export_templates/"${VERSION}".stable
 
+      # Godot imports .blend files by running Blender; without it, those models
+      # are silently missing from the export.
+      - name: Install Blender (if the project has .blend files)
+        working-directory: ${{ inputs.project-path }}
+        run: |
+          if [ -z "$(git ls-files '*.blend')" ]; then echo "No .blend files"; exit 0; fi
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends blender
+          blender --version | head -1
+          minor="${VERSION%.*}"   # 4.7.2 -> 4.7
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.tres "editor_settings-${minor}.tres"; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nfilesystem/import/blender/blender_path = "/usr/bin/blender"\nfilesystem/import/blender/blender3_path = "/usr/bin"\n' > ~/.config/godot/"$f"
+          done
+
       - name: Ensure export preset
         working-directory: ${{ inputs.project-path }}
         env:
@@ -88,7 +102,21 @@ jobs:
         run: |
           out="$GITHUB_WORKSPACE/build"
           mkdir -p "$out"
-          ~/godot/godot --headless --import || true   # first import builds .godot/; may exit non-zero
+          # Import twice: the first pass builds .godot/ and can report spurious
+          # "failed loading resource" errors for files imported later in the pass.
+          ~/godot/godot --headless --import || true
+          ~/godot/godot --headless --import || true
+
+          # Every .blend outside a .gdignore'd folder must have been imported.
+          missing=0
+          while IFS= read -r f; do
+            d=$(dirname "$f"); skip=0
+            while [ "$d" != "." ] && [ "$d" != "/" ]; do [ -f "$d/.gdignore" ] && skip=1; d=$(dirname "$d"); done
+            [ "$skip" = 1 ] && continue
+            ls .godot/imported/"$(basename "$f")"-*.scn >/dev/null 2>&1 || { echo "::error::$f was not imported"; missing=1; }
+          done < <(git ls-files '*.blend')
+          [ "$missing" = 0 ] || exit 1
+
           ~/godot/godot --headless --export-release "$PRESET" "$out/index.html"
           test -f "$out/index.html" && test -f "$out/index.wasm"
           ls -la "$out"

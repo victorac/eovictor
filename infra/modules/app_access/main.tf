@@ -39,6 +39,8 @@ variable "pass_role_arns" {
 
 locals {
   config_param = "/${replace(var.prefix, "-", "/")}/apps/${var.app}/config"
+  owner        = split("/", var.repo)[0]
+  name         = split("/", var.repo)[1]
 
   statements = concat(
     [{
@@ -109,14 +111,18 @@ resource "aws_iam_role" "deploy" {
       Principal = { Federated = var.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
       # main branch pushes/dispatches, and release tags (pushing a tag already
-      # requires write access to the repo).
+      # requires write access to the repo). GitHub sends either the classic
+      # subject (repo:owner/name:...) or, for newer repos, one with immutable
+      # IDs (repo:owner@<id>/name@<id>:...); accept both.
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
         StringLike = {
-          "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.repo}:ref:refs/heads/main",
-            "repo:${var.repo}:ref:refs/tags/*",
-          ]
+          "token.actions.githubusercontent.com:sub" = flatten([
+            for ref in ["refs/heads/main", "refs/tags/*"] : [
+              "repo:${var.repo}:ref:${ref}",
+              "repo:${local.owner}@*/${local.name}@*:ref:${ref}",
+            ]
+          ])
         }
       }
     }]
