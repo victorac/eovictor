@@ -1,0 +1,20 @@
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/deploy-static.yml
+    with:
+      app: site
+      working-directory: site
+      node-version: "22"
+      build: npm ci && npm run build
+      dist: site/dist
+    permissions:
+      id-token: write
+      contents: read

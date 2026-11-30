@@ -1,0 +1,82 @@
+# The eovictor platform registry: every app, host and job lives here.
+#
+# Add an app: add an entry below, run `just plan` then `just apply`, and add a
+# deploy workflow to the app's repo that calls this repo's reusable workflows.
+#
+# App fields
+#   repo:       GitHub "owner/name" allowed to deploy the app (OIDC, main branch).
+#   domain:     optional; defaults to <app>.eovictor.com
+#   site:       static front end served by CloudFront from S3
+#     kind:     static (directory index.html) | spa (unknown paths -> /index.html)
+#   images:     container images built by the app's repo (ECR repo <app>-<image>)
+#   services:   always-on containers on a host, routed by CloudFront path
+#     image, host, port (on the host), container_port (default 8000), path,
+#     memory, cache (honour Cache-Control), env
+#   jobs:       Fargate tasks
+#     image, command, cpu, memory, trigger (schedule | on_demand), schedule, env
+#   lake:       true gives the app s3://<lake>/<app>/ (read/write for its
+#               services and jobs). Use "{lake}" in env values to reference it.
+#   auth:       reserved for future sign-in support; must be false for now.
+
+hosts:
+  shared:
+    instance_type: t4g.small
+    volume_gb: 30
+
+apps:
+  site:
+    repo: victorac/eovictor
+    domain: eovictor.com
+    site: { kind: static }
+
+  forest-fire:
+    repo: victorac/forest-fire
+    site: { kind: static }
+
+  dungeon-builder:
+    repo: victorac/dungeon-builder
+    site: { kind: static }
+
+  manage-my-dungeon:
+    repo: victorac/manage-my-dungeon
+    site: { kind: static }
+
+  demos:
+    repo: victorac/eovictor-demos
+    site: { kind: spa }
+    lake: true
+    images: [sim, ml]
+    services:
+      sim:
+        image: sim
+        host: shared
+        port: 8010
+        path: /sim/*
+        memory: 512m
+        cache: true
+        env:
+          ROOT_PATH: /sim
+          ALLOWED_SEEDS: "42"
+          SIM_CACHE_SIZE: "3"
+      ml:
+        image: ml
+        host: shared
+        port: 8011
+        container_port: 8001
+        path: /ml/*
+        memory: 512m
+        cache: true
+        env:
+          ROOT_PATH: /ml
+          STORAGE_URL: "{lake}results"
+    jobs:
+      forecast:
+        image: ml
+        command: [python, -m, ml.jobs.forecast, --seed, "42"]
+        cpu: 4096
+        memory: 8192
+        trigger: schedule
+        schedule: cron(0 4 1 * ? *) # 04:00 UTC on the 1st
+        env:
+          SIM_API_URL: https://demos.eovictor.com/sim
+          STORAGE_URL: "{lake}results"

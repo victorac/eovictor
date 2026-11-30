@@ -1,0 +1,115 @@
+# Reusable: build an app's container images, push them to ECR, then re-sync
+# the hosts that run the app's services (jobs pick up :latest on next run).
+#
+# Called from an app repo:
+#   jobs:
+#     images:
+#       uses: victorac/eovictor/.github/workflows/deploy-container.yml@main
+#       with:
+#         app: demos
+#         images: '{"sim": "api", "ml": "ml"}'   # image name -> build context
+#       permissions: { id-token: write, contents: read }
+#
+# Images are built natively on arm64 runners (hosts and Fargate are arm64)
+# and tagged :<git sha> and :latest.
+name: deploy-container
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App name in apps.yaml
+        type: string
+        required: true
+      images:
+        description: 'JSON map of image name (from apps.yaml) to build context, e.g. {"sim": "api"}'
+        type: string
+        required: true
+      sync-hosts:
+        description: Re-sync the app's hosts after pushing
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "242543491968"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        env:
+          IMAGES: ${{ inputs.images }}
+        run: |
+          echo "matrix=$(jq -c '[to_entries[] | {image: .key, context: .value}]' <<<"$IMAGES")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: true
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/eovictor-prod-${{ inputs.app }}-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve repository
+        id: repo
+        run: |
+          config=$(aws ssm get-parameter --name "/eovictor/prod/apps/${{ inputs.app }}/config" --query Parameter.Value --output text)
+          url=$(jq -r --arg i "${{ matrix.image }}" '.images[$i] // empty' <<<"$config")
+          test -n "$url" || { echo "::error::image '${{ matrix.image }}' is not listed for ${{ inputs.app }} in apps.yaml"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ${{ steps.repo.outputs.url }}:${{ github.sha }}
+            ${{ steps.repo.outputs.url }}:latest
+          cache-from: type=gha,scope=${{ inputs.app }}-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.app }}-${{ matrix.image }}
+
+  sync:
+    needs: build
+    if: inputs.sync-hosts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/eovictor-prod-${{ inputs.app }}-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Re-sync hosts
+        run: |
+          config=$(aws ssm get-parameter --name "/eovictor/prod/apps/${{ inputs.app }}/config" --query Parameter.Value --output text)
+          read -ra instances <<<"$(jq -r '.sync.instances | join(" ")' <<<"$config")"
+          if [ ${#instances[@]} -eq 0 ]; then echo "No services on hosts; nothing to sync."; exit 0; fi
+          document=$(jq -r .sync.document <<<"$config")
+          id=$(aws ssm send-command --document-name "$document" --instance-ids "${instances[@]}" \
+               --comment "${{ github.repository }}@${{ github.sha }}" --query Command.CommandId --output text)
+          for i in "${instances[@]}"; do
+            aws ssm wait command-executed --command-id "$id" --instance-id "$i" || true
+            aws ssm get-command-invocation --command-id "$id" --instance-id "$i" \
+              --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$i" --query Status --output text)
+            test "$status" = Success || { echo "::error::host sync failed on $i ($status)"; exit 1; }
+          done

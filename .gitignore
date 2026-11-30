@@ -4,7 +4,6 @@
 *.tfstate.backup
 *.tfvars
 !*.tfvars.example
-.terraform.lock.hcl
 
 # Python
 __pycache__/
@@ -27,4 +26,5 @@ dist/
 # Data
 data/
 *.db
-state.json
+# Saved terraform plans (just plan / just apply)
+.tfplan

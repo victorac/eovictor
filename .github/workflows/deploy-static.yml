@@ -1,0 +1,115 @@
+# Reusable: deploy an app's static front end to its S3 bucket + CloudFront.
+#
+# Called from an app repo:
+#   jobs:
+#     deploy:
+#       uses: victorac/eovictor/.github/workflows/deploy-static.yml@main
+#       with: { app: forest-fire, release-asset: web.zip }
+#       permissions: { id-token: write, contents: read }
+#
+# The source is either a build in the caller's repo (build + dist) or a zip
+# attached to the caller's GitHub release (release-asset). Everything else
+# (bucket, distribution) comes from SSM: /eovictor/prod/apps/<app>/config.
+name: deploy-static
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App name in apps.yaml
+        type: string
+        required: true
+      dist:
+        description: Directory to upload, relative to the repo root
+        type: string
+        default: dist
+      build:
+        description: Shell command that produces dist (optional)
+        type: string
+        default: ""
+      working-directory:
+        description: Where build runs
+        type: string
+        default: .
+      node-version:
+        description: Set up Node (and npm cache) when building a JS project
+        type: string
+        default: ""
+      release-asset:
+        description: Zip asset name on the triggering release; unpacked into dist
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "242543491968"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # No `environment:` here: it would change the OIDC subject the deploy role
+    # trusts (repo:<owner>/<repo>:ref:refs/heads/main).
+    concurrency: deploy-static-${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Build
+        if: inputs.build != ''
+        working-directory: ${{ inputs.working-directory }}
+        run: ${{ inputs.build }}
+
+      - name: Download release asset
+        if: inputs.release-asset != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          ASSET: ${{ inputs.release-asset }}
+          DIST: ${{ inputs.dist }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir /tmp/release
+          rm -rf "$DIST" && mkdir -p "$DIST"
+          unzip -q /tmp/release/"$ASSET" -d "$DIST"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/eovictor-prod-${{ inputs.app }}-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Read app config
+        id: config
+        run: |
+          config=$(aws ssm get-parameter --name "/eovictor/prod/apps/${{ inputs.app }}/config" --query Parameter.Value --output text)
+          {
+            echo "bucket=$(jq -r .bucket <<<"$config")"
+            echo "distribution=$(jq -r .distribution_id <<<"$config")"
+            echo "url=https://$(jq -r .domain <<<"$config")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload
+        env:
+          DIST: ${{ inputs.dist }}
+          BUCKET: ${{ steps.config.outputs.bucket }}
+        run: |
+          test -f "$DIST/index.html" || { echo "::error::$DIST/index.html not found"; exit 1; }
+          # Hashed/static assets: long cache. HTML: always revalidate.
+          aws s3 sync "$DIST" "s3://$BUCKET" --delete --exclude "*.html" \
+            --cache-control "public, max-age=86400"
+          aws s3 sync "$DIST" "s3://$BUCKET" --delete --exclude "*" --include "*.html" \
+            --cache-control "no-cache"
+
+      - name: Invalidate CloudFront
+        run: |
+          aws cloudfront create-invalidation --distribution-id "${{ steps.config.outputs.distribution }}" \
+            --paths "/*" --query Invalidation.Id --output text
+          echo "Deployed to ${{ steps.config.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"

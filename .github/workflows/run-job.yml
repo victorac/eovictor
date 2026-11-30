@@ -1,0 +1,63 @@
+# Reusable: start one of an app's Fargate jobs and (optionally) wait for it.
+#
+# Called from an app repo (e.g. a manual "run now" workflow):
+#   jobs:
+#     run:
+#       uses: victorac/eovictor/.github/workflows/run-job.yml@main
+#       with: { app: demos, job: forecast }
+#       permissions: { id-token: write, contents: read }
+name: run-job
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        type: string
+        required: true
+      job:
+        description: Job name under the app's jobs in apps.yaml
+        type: string
+        required: true
+      wait:
+        description: Wait for the task to stop and fail if it exits non-zero
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  AWS_ACCOUNT_ID: "242543491968"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/eovictor-prod-${{ inputs.app }}-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run task
+        env:
+          APP: ${{ inputs.app }}
+          JOB: ${{ inputs.job }}
+          WAIT: ${{ inputs.wait }}
+        run: |
+          config=$(aws ssm get-parameter --name "/eovictor/prod/apps/$APP/config" --query Parameter.Value --output text)
+          job=$(jq -c --arg j "$JOB" '.jobs[$j] // empty' <<<"$config")
+          test -n "$job" || { echo "::error::job '$JOB' is not defined for $APP in apps.yaml"; exit 1; }
+          cluster=$(jq -r .cluster <<<"$job")
+          network=$(jq -c '{awsvpcConfiguration: {subnets: .subnets, securityGroups: .security_groups, assignPublicIp: "ENABLED"}}' <<<"$job")
+          task=$(aws ecs run-task --cluster "$cluster" --task-definition "$(jq -r .task_definition <<<"$job")" \
+                 --launch-type FARGATE --network-configuration "$network" \
+                 --started-by "${GITHUB_REPOSITORY#*/}-${GITHUB_RUN_ID}" --query 'tasks[0].taskArn' --output text)
+          echo "Started $task" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$WAIT" = true ] || exit 0
+          aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task" || true  # waiter caps at 10 min
+          while [ "$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text)" != STOPPED ]; do sleep 30; done
+          code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].containers[0].exitCode' --output text)
+          echo "Exit code: $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$code" = 0
