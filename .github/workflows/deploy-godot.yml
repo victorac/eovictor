@@ -76,7 +76,7 @@ jobs:
         working-directory: ${{ inputs.project-path }}
         run: |
           if [ -z "$(git ls-files '*.blend')" ]; then echo "No .blend files"; exit 0; fi
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends blender
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends blender python3-numpy  # glTF exporter needs numpy
           blender --version | head -1
           minor="${VERSION%.*}"   # 4.7.2 -> 4.7
           mkdir -p ~/.config/godot
