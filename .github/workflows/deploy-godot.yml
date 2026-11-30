@@ -1,0 +1,109 @@
+# Reusable: export a Godot project for the Web in CI, then deploy it with
+# deploy-static.
+#
+# Called from a game repo:
+#   on:
+#     release: { types: [published] }
+#     workflow_dispatch:
+#   jobs:
+#     deploy:
+#       uses: victorac/eovictor/.github/workflows/deploy-godot.yml@main
+#       with: { app: forest-fire, godot-version: 4.7.2 }
+#       permissions: { id-token: write, contents: read }
+#
+# Uses the project's "Web" preset from export_presets.cfg. If the file is not
+# committed, a default single-threaded Web preset is generated.
+name: deploy-godot
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: App name in apps.yaml
+        type: string
+        required: true
+      godot-version:
+        description: Godot release, e.g. 4.7.2 (stable)
+        type: string
+        required: true
+      project-path:
+        description: Folder containing project.godot
+        type: string
+        default: .
+      preset:
+        description: Export preset name
+        type: string
+        default: Web
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.godot-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Godot + export templates
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates/${{ inputs.godot-version }}.stable
+          key: godot-${{ inputs.godot-version }}-stable
+
+      - name: Install Godot ${{ inputs.godot-version }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${VERSION}-stable"
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          curl -fsSL "$base/Godot_v${VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v"${VERSION}"-stable_linux.x86_64 ~/godot/godot
+          curl -fsSL "$base/Godot_v${VERSION}-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mv /tmp/templates/templates ~/.local/share/godot/export_templates/"${VERSION}".stable
+
+      - name: Ensure export preset
+        working-directory: ${{ inputs.project-path }}
+        env:
+          PRESET: ${{ inputs.preset }}
+        run: |
+          if [ ! -f export_presets.cfg ]; then
+            echo "::notice::export_presets.cfg not committed; using a default Web preset"
+            printf '[preset.0]\n\nname="%s"\nplatform="Web"\nrunnable=true\nexport_filter="all_resources"\nexport_path="build/index.html"\n\n[preset.0.options]\n\nvariant/thread_support=false\nvram_texture_compression/for_desktop=true\nvram_texture_compression/for_mobile=false\n' "$PRESET" > export_presets.cfg
+          fi
+          grep -q "name=\"$PRESET\"" export_presets.cfg || { echo "::error::preset '$PRESET' not found in export_presets.cfg"; exit 1; }
+
+      - name: Export
+        working-directory: ${{ inputs.project-path }}
+        env:
+          PRESET: ${{ inputs.preset }}
+        run: |
+          out="$GITHUB_WORKSPACE/build"
+          mkdir -p "$out"
+          ~/godot/godot --headless --import || true   # first import builds .godot/; may exit non-zero
+          ~/godot/godot --headless --export-release "$PRESET" "$out/index.html"
+          test -f "$out/index.html" && test -f "$out/index.wasm"
+          ls -la "$out"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: build
+          retention-days: 7
+
+  deploy:
+    needs: export
+    # Full path: a "./" reference here would be ambiguous when a game repo calls this workflow.
+    uses: victorac/eovictor/.github/workflows/deploy-static.yml@main
+    with:
+      app: ${{ inputs.app }}
+      artifact: web-build
+      dist: build

@@ -108,10 +108,15 @@ resource "aws_iam_role" "deploy" {
       Effect    = "Allow"
       Principal = { Federated = var.oidc_provider_arn }
       Action    = "sts:AssumeRoleWithWebIdentity"
+      # main branch pushes/dispatches, and release tags (pushing a tag already
+      # requires write access to the repo).
       Condition = {
-        StringEquals = {
-          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repo:${var.repo}:ref:refs/heads/main"
+        StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
+        StringLike = {
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.repo}:ref:refs/heads/main",
+            "repo:${var.repo}:ref:refs/tags/*",
+          ]
         }
       }
     }]

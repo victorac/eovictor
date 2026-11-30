@@ -38,7 +38,7 @@ apps:
     site: { kind: static }
 
   manage-my-dungeon:
-    repo: victorac/manage-my-dungeon
+    repo: victorac/dungeon-manager-reset
     site: { kind: static }
 
   demos:

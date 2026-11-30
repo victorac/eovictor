@@ -66,7 +66,9 @@ new-app app repo kind="static":
     #!/usr/bin/env bash
     set -euo pipefail
     if yq -e '.apps | has("{{app}}")' apps.yaml >/dev/null; then echo "{{app}} already exists in apps.yaml"; exit 1; fi
-    yq -i '.apps."{{app}}" = {"repo": "{{repo}}", "site": {"kind": "{{kind}}"}}' apps.yaml
+    # Append as text (yq -i would reformat the whole file); `apps` is the last key.
+    printf '\n  %s:\n    repo: %s\n    site: { kind: %s }\n' "{{app}}" "{{repo}}" "{{kind}}" >> apps.yaml
+    yq -e '.apps."{{app}}".repo == "{{repo}}"' apps.yaml >/dev/null
     echo "Added {{app}} to apps.yaml. Next: just plan && just apply"
     echo
     echo "Then add .github/workflows/deploy.yml to {{repo}}:"

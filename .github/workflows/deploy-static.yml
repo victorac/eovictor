@@ -1,6 +1,6 @@
 # Reusable: deploy an app's static front end to its S3 bucket + CloudFront.
 #
-# Called from an app repo:
+# Called from an app repo (source: a build, a release zip, or an artifact):
 #   jobs:
 #     deploy:
 #       uses: victorac/eovictor/.github/workflows/deploy-static.yml@main
@@ -37,6 +37,10 @@ on:
         default: ""
       release-asset:
         description: Zip asset name on the triggering release; unpacked into dist
+        type: string
+        default: ""
+      artifact:
+        description: Name of a workflow artifact (from an earlier job in the same run) to deploy as dist
         type: string
         default: ""
 
@@ -80,6 +84,13 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir /tmp/release
           rm -rf "$DIST" && mkdir -p "$DIST"
           unzip -q /tmp/release/"$ASSET" -d "$DIST"
+
+      - name: Download build artifact
+        if: inputs.artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ inputs.dist }}
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
