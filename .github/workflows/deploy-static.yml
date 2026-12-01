@@ -43,6 +43,13 @@ on:
         description: Name of a workflow artifact (from an earlier job in the same run) to deploy as dist
         type: string
         default: ""
+      immutable:
+        description: >-
+          Space-separated globs (relative to dist) whose file names contain a content
+          hash; cached for a year. Everything else is revalidated on each visit, since
+          a fixed name (index.js, index.pck) must never serve a stale copy.
+        type: string
+        default: "_astro/*"
 
 permissions:
   id-token: write
@@ -111,13 +118,23 @@ jobs:
         env:
           DIST: ${{ inputs.dist }}
           BUCKET: ${{ steps.config.outputs.bucket }}
+          IMMUTABLE: ${{ inputs.immutable }}
         run: |
           test -f "$DIST/index.html" || { echo "::error::$DIST/index.html not found"; exit 1; }
-          # Hashed/static assets: long cache. HTML: always revalidate.
-          aws s3 sync "$DIST" "s3://$BUCKET" --delete --exclude "*.html" \
-            --cache-control "public, max-age=86400"
-          aws s3 sync "$DIST" "s3://$BUCKET" --delete --exclude "*" --include "*.html" \
-            --cache-control "no-cache"
+          read -ra globs <<<"$IMMUTABLE"
+          excludes=(); includes=()
+          for g in "${globs[@]}"; do excludes+=(--exclude "$g"); includes+=(--include "$g"); done
+          # cp (not sync) so every object gets its Cache-Control header, even if unchanged.
+          # Default: browsers revalidate each visit (cheap 304s via ETag).
+          aws s3 cp "$DIST" "s3://$BUCKET" --recursive --only-show-errors \
+            "${excludes[@]}" --cache-control "no-cache"
+          # Content-hashed files: cache for a year.
+          if [ ${#globs[@]} -gt 0 ]; then
+            aws s3 cp "$DIST" "s3://$BUCKET" --recursive --only-show-errors \
+              --exclude "*" "${includes[@]}" --cache-control "public, max-age=31536000, immutable"
+          fi
+          # Remove files that are no longer part of the build.
+          aws s3 sync "$DIST" "s3://$BUCKET" --delete --size-only --only-show-errors
 
       - name: Invalidate CloudFront
         run: |
