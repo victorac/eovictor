@@ -56,8 +56,7 @@ apps:
         cache: true
         env:
           ROOT_PATH: /sim
-          ALLOWED_SEEDS: "42"
-          SIM_CACHE_SIZE: "3"
+          LAKE_URL: "{lake}"
       ml:
         image: ml
         host: shared
@@ -70,6 +69,15 @@ apps:
           ROOT_PATH: /ml
           STORAGE_URL: "{lake}results"
     jobs:
+      generate:
+        image: sim
+        command: [python, -m, sim.jobs.generate, --seed, "42"]
+        cpu: 1024
+        memory: 2048
+        trigger: schedule
+        schedule: cron(0 3 * * ? *) # 03:00 UTC = midnight in São Paulo
+        env:
+          LAKE_URL: "{lake}"
       forecast:
         image: ml
         command: [python, -m, ml.jobs.forecast, --seed, "42"]
@@ -78,5 +86,5 @@ apps:
         trigger: schedule
         schedule: cron(0 4 1 * ? *) # 04:00 UTC on the 1st
         env:
-          SIM_API_URL: https://demos.eovictor.com/sim
+          LAKE_URL: "{lake}"
           STORAGE_URL: "{lake}results"
