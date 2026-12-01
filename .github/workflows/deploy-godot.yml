@@ -23,7 +23,7 @@ on:
         type: string
         required: true
       godot-version:
-        description: Godot release, e.g. 4.7.2 (stable)
+        description: Godot release matching your editor, e.g. 4.7 or 4.7.2 (stable); rendering can differ between patch versions
         type: string
         required: true
       project-path:
@@ -78,7 +78,7 @@ jobs:
           if [ -z "$(git ls-files '*.blend')" ]; then echo "No .blend files"; exit 0; fi
           sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends blender python3-numpy  # glTF exporter needs numpy
           blender --version | head -1
-          minor="${VERSION%.*}"   # 4.7.2 -> 4.7
+          minor=$(cut -d. -f1,2 <<<"$VERSION")   # 4.7.2 -> 4.7, 4.7 -> 4.7
           mkdir -p ~/.config/godot
           for f in editor_settings-4.tres "editor_settings-${minor}.tres"; do
             printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nfilesystem/import/blender/blender_path = "/usr/bin/blender"\nfilesystem/import/blender/blender3_path = "/usr/bin"\n' > ~/.config/godot/"$f"
